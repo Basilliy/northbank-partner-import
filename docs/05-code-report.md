@@ -431,3 +431,47 @@ Green, new tests, before and after the mutants: `php artisan test`: `Tests: 73 p
 ### Simplifications
 
 - None added.
+
+## Run 6: tasks I-1 to I-3
+
+Attempt 8 of the plan, the remarks of the fourth review. No application code was changed: `git diff --exit-code -- app` was empty before every commit.
+
+### Changed files
+
+- `docs/sketch-reporting-bottleneck.md`: line 19 replaced by the text of the plan, word for word (I-1). Commit 79ff6bb.
+- `tests/Feature/NorthbankImportTest.php`: new test T2.12, `test_any_failure_inside_the_transaction_is_reported_and_changes_nothing` (I-2). Commit 7165975.
+- `tests/clean-clone-check.sh`: two header lines after line 9, the text of the plan (I-3). Commit 77008e2.
+- `docs/05-code-report.md`: this section.
+
+### I-1: done
+
+Documents only. Lines 21 to 25 of the sketch were read against the new line 19: the first four lines are SQLite figures, the last line holds the two timings that touch no database, and it names the best of 5; the 4 of 6 runs is in the fourth line.
+
+### I-2: done
+
+Both deliveries, `Log::spy()`, then a `DB::listen` callback that throws `new \Error('<info>listener</info> failed')` when the SQL starts with `insert into "partner_reports"`. The file is H plus two rows (`02/06/2026,NB-A,99,9,999.99`, `03/06/2026,NB-A,7,7,7.00`). The test asserts exit 1, no byte outside 0x20 to 0x7E and line feed, `Import failed: <info>listener</info> failed\nNothing was changed.\n`, no `Imported.`, one `error` log call with `exception` equal to `Error` and the message, and the corrected state.
+
+- Red, temporary edit of `catch (Throwable $e)` at `ImportNorthbankReport.php` to `catch (\RuntimeException $e)`: `Tests: 1 failed, 73 passed (931 assertions)`; the failing test was the new one, with `Error` ("listener failed" in the console's own rendering, thrown at `NorthbankImportTest.php:381`, escaping at `ImportNorthbankReport.php:110`). The same with `catch (\Exception $e)`: `Tests: 1 failed, 73 passed (931 assertions)`, the same test.
+- Green, the real code restored with `git checkout -- app`, `git diff --exit-code -- app` empty: `Tests: 74 passed (942 assertions)`.
+
+### I-3: done
+
+`bash -n tests/clean-clone-check.sh` passed; the two lines read in place (lines 10 and 11, after the line "not that the tests pass there.").
+
+### Final check of run 6
+
+- `rm -f storage/logs/laravel.log; php artisan test`, after all three commits: `Tests: 74 passed (942 assertions)`. Afterwards `ls -la storage/logs` showed only `.gitignore`: `laravel.log` was absent.
+- The clean-clone check was run after this section was committed, so that the working tree was clean; its result is in the answer to the orchestrator, not here.
+
+### Not checked in run 6
+
+- `vendor/bin/pint` is not installed (the dev dependency was removed, R-07), so no style check of the new test was run.
+- The script on macOS (that is the limit I-3 states); PHP 8.2 and 8.4; other databases and operating systems; `composer audit`; the clean-clone check without the vendor argument.
+
+### Departures from the plan
+
+- None.
+
+### Simplifications
+
+- None added.
