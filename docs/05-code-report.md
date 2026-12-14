@@ -158,3 +158,11 @@ Command: `php artisan test --filter=test_problem_texts`
 Red (old code): `Failed asserting that 1 is identical to 0.` at the check `preg_match('/[^\x20-\x7E\n]/', $out)`: the raw ESC reached the output.
 Green: `php artisan test`: `Tests: 58 passed (721 assertions)`. `printable("A\\<x>\xC3\x9C ESC DEL z~")` gives `A\x5C<x>\xC3\x9C\x1B\x7F z~`.
 Code: `printable()` (public static) and a private `show()` (cut at 60 bytes plus `...`, then rule P) in `app/Northbank/NorthbankFile.php`; every `<v>` of the five problem texts that quote a value goes through `show()`.
+
+### F-3. Every line raw, the argument and the codes through `printable`: done
+
+Tests: T1.3 `test_markup_in_codes_is_text`, T1.4 `test_control_bytes_in_codes_are_shown_not_sent`, and the second part of T3.4 `test_markup_in_problem_texts_and_in_the_argument_is_text` (the `<fg=zzz>` amount, then the argument `<bg=q>` ESC `[2K \.csv`). With the first part of T3.4 (F-2) the plan's T3.4 is two methods.
+Command: `php artisan test --filter='test_markup|test_control'`
+Red (code of F-2): `Tests: 3 failed (6 assertions)`. T1.3: `InvalidArgumentException: Invalid "1" color; expected one of (black, red, ...)` at `vendor/symfony/console/Color.php:131`, after the rows were stored (the review's evidence A). T3.4 second part: `Invalid "zzz" color` from the same place. T1.4: `Failed asserting that 1 is identical to 0.` at the byte check (ESC bytes in the output).
+Code: in `app/Console/Commands/ImportNorthbankReport.php` one private method `write(string $line)` calls `$this->output->writeln($line, OutputInterface::OUTPUT_RAW)`; every output line goes through it; no `line()`, `info()` or `error()` is left (`grep` finds none). The file argument in O-1 and each code in O-2 go through `NorthbankFile::printable()`. The message of the caught error (O-4) is F-4.
+Green: `php artisan test`: `Tests: 61 passed (761 assertions)`.

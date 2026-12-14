@@ -321,6 +321,73 @@ class NorthbankImportTest extends TestCase
         $this->assertCorrectedState();
     }
 
+    /** T1.3: markup in tracking codes is text, in the stored code and in the printed one (review, evidence A and B). */
+    public function test_markup_in_codes_is_text(): void
+    {
+        $codes = ['<info>NB-A</info>', '<fg=red>NB-B', '<error>', '</>', 'A\\<fg=zzz>'];
+        $rows = '';
+        foreach ($codes as $code) {
+            $rows .= "02/06/2026,{$code},1,0,0.01\n";
+        }
+
+        $this->assertSame(0, $this->importBytes(self::H.self::B."02/06/2026,<bg=1>,2,0,2.00\n".$rows));
+
+        $this->assertDay('2026-06-02', [[null, 7, 0, 205], [101, 1, 0, 100]]);
+        $out = Artisan::output();
+        $this->assertStringContainsString('2026-06-02  0 / 0 / 0.00 -> 8 / 0 / 3.05', $out);
+        $this->assertStringContainsString(
+            'Unassigned tracking codes: </> (2026-06-02), <bg=1> (2026-06-02), <error> (2026-06-02), <fg=red>NB-B (2026-06-02), <info>NB-A</info> (2026-06-02), A\x5C<fg=zzz> (2026-06-02)'."\n",
+            $out
+        );
+        $this->assertLegacy();
+    }
+
+    /** T1.4: control bytes in a code are shown, not sent to the terminal (review, evidence D). */
+    public function test_control_bytes_in_codes_are_shown_not_sent(): void
+    {
+        $this->importBoth();
+
+        $c1 = "X\x1B[2K\x1B[1A\x1B[2K\x1B[G  2026-06-02  18 / 3 / 169.70 -> 18 / 3 / 169.70\x1B[8m";
+        $c2 = "\xC3\x9C\x9B\x7Fz";
+
+        $this->assertSame(0, $this->importBytes(self::H
+            ."02/06/2026,NB-A,10,2,123.45\n"
+            ."02/06/2026,NB-B,5,1,50.00\n"
+            ."02/06/2026,{$c1},3,1,20.00\n"
+            ."02/06/2026,{$c2},0,0,0.00\n"));
+
+        $out = Artisan::output();
+        $this->assertSame(0, preg_match('/[^\x20-\x7E\n]/', $out));
+        $this->assertStringContainsString("\n  2026-06-02  18 / 3 / 169.70 -> 18 / 4 / 193.45\n", $out);
+        $this->assertStringContainsString(
+            'Unassigned tracking codes: X\x1B[2K\x1B[1A\x1B[2K\x1B[G  2026-06-02  18 / 3 / 169.70 -> 18 / 3 / 169.70\x1B[8m (2026-06-02), \xC3\x9C\x9B\x7Fz (2026-06-02)'."\n",
+            $out
+        );
+        $this->assertDay('2026-06-02', [[null, 3, 1, 2000], [101, 10, 2, 12345], [202, 5, 1, 5000]]);
+        $this->assertLegacy();
+    }
+
+    /** T3.4, second part: markup in a problem text and in the file argument is text (review, evidence C). */
+    public function test_markup_in_problem_texts_and_in_the_argument_is_text(): void
+    {
+        $this->importBoth();
+
+        $this->assertSame(1, $this->importBytes(self::H."02/06/2026,NB-A,1,0,<fg=zzz>\n02/06/2026,NB-B,1,0,1.0\n"));
+        $out = Artisan::output();
+        $this->assertSame(0, preg_match('/[^\x20-\x7E\n]/', $out));
+        $this->assertStringContainsString('Malformed file: 2 problem(s). Nothing was changed.', $out);
+        $this->assertStringContainsString('line 2, Net Commission (ZAR): not an amount with exactly two decimals: "<fg=zzz>"', $out);
+        $this->assertStringContainsString('line 3, Net Commission (ZAR): not an amount with exactly two decimals: "1.0"', $out);
+        $this->assertCorrectedState();
+
+        $this->assertSame(1, $this->import("<bg=q>\x1B[2K \\.csv"));
+        $out = Artisan::output();
+        $this->assertSame(0, preg_match('/[^\x20-\x7E\n]/', $out));
+        $this->assertStringContainsString("\nNorthbank ZA (northbank-za): <bg=q>\\x1B[2K \\x5C.csv\n", "\n".$out);
+        $this->assertStringContainsString('Cannot read the file. Nothing was changed.', $out);
+        $this->assertCorrectedState();
+    }
+
     public function test_malformed_file_fails_and_leaves_the_report_intact(): void
     {
         $this->importBoth();
