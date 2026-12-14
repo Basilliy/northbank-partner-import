@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Northbank\NorthbankFile;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
@@ -44,8 +45,16 @@ final class ImportNorthbankReport extends Command
         try {
             $before = DB::transaction(fn () => $this->replaceDays($days, $rows));
         } catch (Throwable $e) {
-            report($e);
-            $this->write('Import failed: '.$e->getMessage());
+            // Not report($e): its first log line is the raw message. The context goes through rule P as well,
+            // so the log line is printable ASCII; no stack trace, it would carry bytes of the file.
+            $message = NorthbankFile::printable($e->getMessage());
+            Log::error('northbank:import failed, nothing was changed', [
+                'file' => NorthbankFile::printable($file),
+                'exception' => $e::class,
+                'message' => $message,
+                'at' => NorthbankFile::printable($e->getFile().':'.$e->getLine()),
+            ]);
+            $this->write('Import failed: '.$message);
             $this->write('Nothing was changed.');
 
             return 1;

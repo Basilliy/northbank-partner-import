@@ -166,3 +166,11 @@ Command: `php artisan test --filter='test_markup|test_control'`
 Red (code of F-2): `Tests: 3 failed (6 assertions)`. T1.3: `InvalidArgumentException: Invalid "1" color; expected one of (black, red, ...)` at `vendor/symfony/console/Color.php:131`, after the rows were stored (the review's evidence A). T3.4 second part: `Invalid "zzz" color` from the same place. T1.4: `Failed asserting that 1 is identical to 0.` at the byte check (ESC bytes in the output).
 Code: in `app/Console/Commands/ImportNorthbankReport.php` one private method `write(string $line)` calls `$this->output->writeln($line, OutputInterface::OUTPUT_RAW)`; every output line goes through it; no `line()`, `info()` or `error()` is left (`grep` finds none). The file argument in O-1 and each code in O-2 go through `NorthbankFile::printable()`. The message of the caught error (O-4) is F-4.
 Green: `php artisan test`: `Tests: 61 passed (761 assertions)`.
+
+### F-4. O-4: the message through `printable`, `Log::error` with a context: done
+
+Test: T2.9 `test_failed_write_with_markup_and_control_bytes_is_shown_and_logged_as_text` (`Log::spy()`; the trigger of T2.5; rows with `<bg=1>`, `E` ESC`[8m`, `C` C2 9B `q`, and `NB-FAIL`).
+Command: `php artisan test --filter=test_failed_write_with`
+Red (code of F-3): `Failed asserting that 1 is identical to 0.` at the byte check of the output (the database message quotes the rows, so the raw ESC and C2 9B reached the output); the old `report($e)` also gave a log entry with other text and a raw context. (The plan names `Invalid "1" color` thrown inside the `catch` as the red of the reviewed code; since F-3 the output is raw, so that error no longer arises and the byte check is the first failure.)
+Code: in the `catch`: `Log::error('northbank:import failed, nothing was changed', ['file' => printable(<argument>), 'exception' => $e::class, 'message' => printable(<message>), 'at' => printable($e->getFile().':'.$e->getLine())])` with exactly these four keys in this order; `report($e)` removed; the output line is `Import failed: ` and the same printable message.
+Green: `php artisan test`: `Tests: 62 passed (786 assertions)`.

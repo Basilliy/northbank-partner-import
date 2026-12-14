@@ -7,6 +7,7 @@ use DateTimeZone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -260,6 +261,48 @@ class NorthbankImportTest extends TestCase
         $this->assertStringContainsString('2026-06-03  4 / 0 / 0.00 -> 4 / 0 / 0.00', $out);
 
         $this->assertSame(0, $this->import(base_path('fixtures/replacement.csv')));
+        $this->assertCorrectedState();
+    }
+
+    /** T2.9: a failed write with markup and control bytes in the rows; the output and the log entry are printable (O-4). */
+    public function test_failed_write_with_markup_and_control_bytes_is_shown_and_logged_as_text(): void
+    {
+        $this->importBoth();
+
+        DB::unprepared("CREATE TRIGGER t_fail BEFORE INSERT ON partner_reports WHEN NEW.code = 'NB-FAIL' BEGIN SELECT RAISE(ABORT, 'forced write failure'); END");
+
+        $logged = null;
+        Log::spy();
+
+        $this->assertSame(1, $this->importBytes(self::H
+            ."02/06/2026,<bg=1>,1,0,1.00\n"
+            ."02/06/2026,E\x1B[8m,1,0,1.00\n"
+            ."02/06/2026,C\xC2\x9Bq,1,0,1.00\n"
+            ."02/06/2026,NB-FAIL,1,0,1.00\n"));
+
+        $out = Artisan::output();
+        $this->assertSame(0, preg_match('/[^\x20-\x7E\n]/', $out));
+        $this->assertStringContainsString('Import failed: ', $out);
+        $this->assertStringContainsString('forced write failure', $out);
+        $this->assertStringContainsString('<bg=1>', $out);
+        $this->assertStringContainsString('E\x1B[8m', $out);
+        $this->assertStringContainsString('Nothing was changed.', $out);
+        $this->assertStringNotContainsString('Imported.', $out);
+
+        Log::shouldHaveReceived('error')->once()->withArgs(function ($text, $context) use (&$logged) {
+            $logged = [$text, $context];
+
+            return true;
+        });
+        [$text, $context] = $logged;
+        $this->assertSame('northbank:import failed, nothing was changed', $text);
+        $this->assertSame(['file', 'exception', 'message', 'at'], array_keys($context));
+        $this->assertSame('Illuminate\Database\QueryException', $context['exception']);
+        $this->assertStringContainsString('forced write failure', $context['message']);
+        $this->assertStringContainsString('E\x1B[8m', $context['message']);
+        $this->assertStringContainsString('C\xC2\x9Bq', $context['message']);
+        $this->assertSame(0, preg_match('/[^\x20-\x7E]/', $context['file'].$context['message'].$context['at']));
+        $this->assertMatchesRegularExpression('/:[0-9]+\z/', $context['at']);
         $this->assertCorrectedState();
     }
 
