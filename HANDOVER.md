@@ -72,7 +72,7 @@ After: every day against the portal on all three figures; every unassigned code 
 - A file cut at a line end is still valid and loses the rows after the cut.
 - A day the partner withdrew from a later file stays as it was.
 - Rows changed by hand in the database are put back only when their file is imported again.
-- An import can fail with `Import failed:` and a database message (`database is locked`, or `cannot rollback - no transaction is active`) when something else writes to the database while it runs: another import, or dashboard requests. It was seen for a file of 1,000,000 rows under ten requests a second, not for files up to 146,000 rows. Nothing is changed; run it again, and run the backfill while the dashboard is quiet.
+- An import can fail with `Import failed:` and a database message (`database is locked`, or `cannot rollback - no transaction is active`) when something else writes to the database while it runs: another import, or dashboard requests. In the two reviews it was seen for a year of 146,000 rows imported while the endpoint was requested every 0.1 s (4 of 6 runs), for two imports of 75,000 rows started at the same moment (8 of 12 trials) and for a file of 1,000,000 rows under ten requests a second (3 of 3); in other runs of the same sizes it did not happen, so no file size is safe. Nothing is changed; run it again, and run the backfill while the dashboard is quiet.
 - A file whose day totals pass the limits (2147483647 sign-ups or first depositors, 9999999999999999.99 of commissions without their signs, on one day), or with a tracking code over 255 bytes, is refused. Rows put into the table by other means can still make a day's sum overflow; then the endpoint and every import of that day fail until those rows are removed by SQL.
 - The endpoint has no authentication, as in the starter. `APP_DEBUG=true` in `.env.example` shows a debug page with SQL and paths on an error; set it to `false` on any machine others can reach.
 
@@ -81,6 +81,7 @@ After: every day against the portal on all three figures; every unassigned code 
 - The year-long backfill itself: run it as in section 4 and compare every day with the portal.
 - A delivery log: it must record deliveries, not refuse them (`SPEC.md`, open question 1). Verify with the sequence of section 3.
 - A comparison tool for a whole year: today it is the request of section 2 per day.
+- Waiting instead of failing when another writer overlaps (a retry of the transaction): verify by repeating the overlap runs of section 5; no `Import failed:`.
 - Other databases: run `php artisan test` on MySQL and on PostgreSQL. Only SQLite was used.
 - PHP 8.2 and 8.4: only PHP 8.3 was available. Run `composer install` and `php artisan test` on each.
 - The partner key, the null campaign on the dashboard, and "enable": outside this repository (`SPEC.md`, open questions 2, 3 and 5).
