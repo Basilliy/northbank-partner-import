@@ -1,59 +1,88 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Northbank ZA in Partners Summary
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel 12 project with one Artisan command, `northbank:import`, that loads a Northbank ZA Affiliate Report (a CSV file) into the `partner_reports` table under the partner key `northbank-za`. The existing endpoint `GET /reports/partners-summary?partner=northbank-za&day=YYYY-MM-DD` then serves it to the dashboard, unchanged.
+The agreed behaviour, the acceptance checks and the open business questions are in [SPEC.md](SPEC.md). The runbook for Operations is in [HANDOVER.md](HANDOVER.md).
 
-## About Laravel
+## Requirements and setup
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+PHP 8.2 or newer with the extensions Laravel 12 requires and PDO SQLite; Composer 2, which needs the PHP `zip` extension or the `unzip` command.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+```sh
+composer install
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite
+php artisan migrate
+php artisan test
+```
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## The command
 
-## Learning Laravel
+```sh
+php artisan northbank:import {file}
+```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+`{file}` is the path of one Northbank CSV file, as typed (relative to the current directory or absolute). There are no options.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+- Exit code 0: the file was imported. Exit code 1: the file was not imported and nothing was changed. Exit code 1 also covers a crash or a usage error, for example a missing argument.
+- All messages go to standard output.
+- Every day line shows `registrations / first deposits / commission in ZAR`, the totals of the stored rows of that day before the import, then `->`, then the totals the file wrote.
 
-## Laravel Sponsors
+Import of `fixtures/initial.csv` into an empty database:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```
+Northbank ZA (northbank-za): fixtures/initial.csv
+Imported. Rows: 4. Reporting days: 2.
+  2026-06-02  0 / 0 / 0.00 -> 18 / 4 / 193.45
+  2026-06-03  0 / 0 / 0.00 -> 4 / 0 / 0.00
+Unassigned tracking codes: NB-OLD (2026-06-02)
+```
 
-### Premium Partners
+A malformed file lists every problem it can find and changes nothing:
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+```
+Northbank ZA (northbank-za): bad.csv
+Malformed file: 3 problem(s). Nothing was changed.
+  line 2, Net Commission (ZAR): not an amount with exactly two decimals: "12.3"
+  line 3, Report Date: not a real DD/MM/YYYY day: "31/02/2026"
+  line 3, Sign Ups: not a whole number from 0 to 2147483647: "x"
+```
 
-## Contributing
+## The rule: the last file wins
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+For every reporting day in a file, all stored Northbank rows of that day are replaced by the rows of the file, all or nothing. Other days and other partners are not touched. Importing the same file again is safe: its days are written again. A file carries no date or number, so the command cannot know which delivery is newer: an older file imported again brings its figures back and is not stopped. The before and after line is the sign of it. Imported after `fixtures/replacement.csv`, `fixtures/initial.csv` prints
 
-## Code of Conduct
+```
+Northbank ZA (northbank-za): fixtures/initial.csv
+Imported. Rows: 4. Reporting days: 2.
+  2026-06-02  18 / 3 / 169.70 -> 18 / 4 / 193.45
+  2026-06-03  4 / 0 / 0.00 -> 4 / 0 / 0.00
+Unassigned tracking codes: NB-OLD (2026-06-02)
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## What is malformed and what is accepted
 
-## Security Vulnerabilities
+A file is malformed, exit 1, if:
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+- it is missing, unreadable, empty or has no data rows;
+- its header is not exactly `Report Date,Tracking ID,Sign Ups,First Depositors,Net Commission (ZAR)`;
+- a row does not have five fields, or a field has broken CSV quoting;
+- a date is not a real `DD/MM/YYYY` day;
+- a count is not 1 to 10 digits with a value up to 2147483647;
+- a commission is not an optional `-`, 1 to 16 digits, a point and two digits;
+- a tracking code is empty or has white space at either end;
+- a day and code occur twice;
+- a carriage return appears outside a CRLF line ending.
 
-## License
+CRLF line endings, a byte order mark, a missing final newline, empty lines and correctly quoted fields are accepted.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## How this was made
+
+The work went through stages, each with its own agent and a written result: analysis, a questionnaire for the candidate, plan, technology and architecture, critique, code, review. The results are in `docs/`, the agents' instructions in `.claude/agents/`, and `docs/worklog.md` is the log.
+
+| Measure | Time |
+|---|---|
+| Candidate's active time | TO BE FILLED BY THE ORCHESTRATOR |
+| Working time of the AI agents | TO BE FILLED BY THE ORCHESTRATOR |
+
+The three hours of the exercise were counted on the candidate's active time only. `laravel/pint` was removed from the dev dependencies because the locked version needs PHP 8.3 and the exercise says PHP 8.2+.

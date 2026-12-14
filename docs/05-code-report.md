@@ -1,12 +1,15 @@
 STATUS: PARTIAL
 
-Next step: Step 4 (README; `composer remove --dev laravel/pint`, deletion of `.github/`, `CHANGELOG.md`, `.styleci.yml`). Steps 1 to 3, all the PHP, are done. Step 7 (the sketch) is left for after the stage 6 review.
+Next step: Step 5 (HANDOVER.md). Steps 1 to 4 are done. Step 7 (the sketch) is left for after the stage 6 review.
 
 ## Changed files
 
 - `app/Console/Commands/ImportNorthbankReport.php`: command `northbank:import {file}`; reads the file, prints O-1 and O-2, exit 0 (step 1); one transaction with the grouped read of the before totals, the delete and the insert in chunks of 100, O-4 and exit 1 on a database error (step 2); `Cannot read the file` and the O-3 problem list, exit 1 (step 3).
 - `app/Northbank/NorthbankFile.php`: bytes to rows by day, or to the list of problems: conversion and mapping, constants `PARTNER`, `HEADER`, `CAMPAIGNS` (step 1); reading rules (a)-(f) and the field rules (step 3).
 - `tests/Feature/NorthbankImportTest.php`: T1.1 (`test_first_delivery_reaches_the_dashboard`), T1.2 (`test_own_data_amounts_codes_and_limits`); step 2: T2.1 `test_correction_replaces_whole_days`, T2.2 `test_daily_totals_match_portal`, T2.3 `test_replay_gives_the_same_state`, T2.4 `test_a_replay_writes_the_days_again`, T2.5 `test_failed_write_changes_nothing`, T2.6 `test_an_older_file_wins_and_the_output_shows_it`, T2.7 `test_more_rows_than_one_chunk`; step 3: T3.1 `test_malformed_file_fails_and_leaves_the_report_intact`, M01 and X9 `test_unreadable_path_fails_and_leaves_the_report_intact`, T3.2 `test_malformed_variants` (36 cases of the table, data provider `malformedFiles`), T3.3 `test_accepted_variants` (6 cases, data provider `acceptedFiles`); helpers `import`, `importBytes`, `importBoth`, `assertDay`, `assertLegacy`, `assertCorrectedState`, `assertInitialState`.
+- `README.md`: the project's own README (88 lines), replaces the stock one (step 4).
+- `composer.json`, `composer.lock`: `laravel/pint` removed from the dev dependencies (step 4).
+- `.github/` (4 workflows), `CHANGELOG.md`, `.styleci.yml`: deleted (step 4).
 - `docs/05-code-report.md`: this report.
 
 ## Steps
@@ -56,6 +59,16 @@ By hand: `php artisan northbank:import fixtures/portal.csv; echo $?` printed `li
 The table of the plan has 38 cases; the suite has M01 and X9 in one test and the other 36 cases in the provider (38 in all; M23 is T3.1).
 
 Commit: see `git log` ("Step 3: ...").
+
+### Step 4. README with the documented command: done
+
+Red: `grep -c 'northbank:import' README.md` printed `0`, `grep -c 'Laravel is a web application framework' README.md` printed `1`, `ls -d .github CHANGELOG.md .styleci.yml` listed all three. The lock check as PHP 8.2.0 on the old lockfile (a copy of `composer.json` and of `composer.lock` with `platform-overrides` `{"php":"8.2.0"}` in a scratch directory, `composer install --dry-run --no-scripts --no-interaction`): exit 2, `laravel/pint v1.32.3 requires php ^8.3.0 -> your php version (8.2.0; overridden via config.platform, actual: 8.3.6) does not satisfy that requirement`, the only problem.
+Change: `COMPOSER_ALLOW_SUPERUSER=1 composer remove --dev laravel/pint --no-interaction --no-progress` (it ran in under a minute here): `Removing laravel/pint (v1.32.3)`, `No security vulnerability advisories found.`, exit 0. `composer.json` lost only the line `"laravel/pint": "^1.24",`; in `composer.lock` only the pint entry and `content-hash` changed. `git rm -r .github CHANGELOG.md .styleci.yml`; README written, its three samples pasted from real runs on a scratch database (`/tmp/reyo-coder/s4.sqlite`).
+Green: `grep -c 'northbank:import' README.md` prints `2`, the stock sentence `0`, `ls -d` of the three paths: `No such file or directory` for each. The lock check as 8.2.0 and as 8.4.0: exit 0 both. `composer validate`: `./composer.json is valid`. `php artisan test`: `Tests: 56 passed (689 assertions)`.
+The README has 88 lines (limit 90). Both time cells are `TO BE FILLED BY THE ORCHESTRATOR`: the orchestrator fills them; until then step 6 ends with exit 3.
+`.gitattributes` still lists `/.github`, `CHANGELOG.md` and `.styleci.yml` as `export-ignore`; harmless for paths that no longer exist, and the file is not in the plan.
+
+Commit: see `git log` ("Step 4: ...").
 
 ## Final check
 
