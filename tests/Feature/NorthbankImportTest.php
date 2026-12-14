@@ -409,6 +409,23 @@ class NorthbankImportTest extends TestCase
         $this->assertLegacy();
     }
 
+    /** T1.5: the list of unassigned codes can be split again at ", " and " (" (review 2, remark 3). */
+    public function test_the_list_of_unassigned_codes_can_be_read_back(): void
+    {
+        $this->assertSame(0, $this->importBytes(self::H
+            .'02/06/2026,"NB-X (2026-06-02), NB-Y",1,0,1.00'."\n"
+            ."02/06/2026,NB-Z,1,0,1.00\n"));
+
+        $this->assertDay('2026-06-02', [[null, 2, 0, 200]]);
+        $out = Artisan::output();
+        $this->assertStringContainsString('Imported. Rows: 2. Reporting days: 1.', $out);
+        $this->assertStringContainsString(
+            'Unassigned tracking codes: NB-X \x282026-06-02\x29\x2C NB-Y (2026-06-02), NB-Z (2026-06-02)'."\n",
+            $out
+        );
+        $this->assertLegacy();
+    }
+
     /** T1.4: control bytes in a code are shown, not sent to the terminal (review, evidence D). */
     public function test_control_bytes_in_codes_are_shown_not_sent(): void
     {

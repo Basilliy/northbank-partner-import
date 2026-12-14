@@ -292,4 +292,13 @@ Command: `php artisan test --filter=unwritable_log`
 Red (code of the second review): `Tests: 1 failed (3 assertions)`; `RuntimeException: the log is down` at `tests/Feature/NorthbankImportTest.php:319` escapes the command (the console's block display strips the tags `<info>`; the exception text is `<info>the log</info> is down`).
 Code: in the `catch` of `handle()` the two `write` calls come first (the message already through `printable()`), then `Log::error` with the same four keys inside `try`; `catch (Throwable)` writes the third line and the method still returns 1. Nothing the log threw is printed or logged: its text may carry bytes of the file.
 Green: `php artisan test`: `Tests: 71 passed (907 assertions)`.
+Commit: `d63396e` (`Fix G-1: a failed write with an unwritable log still prints the two lines of O-4`).
+
+### G-2. The list of unassigned codes can be read back: done
+
+Test: T1.5 `test_the_list_of_unassigned_codes_can_be_read_back` (an empty table; H + `02/06/2026,"NB-X (2026-06-02), NB-Y",1,0,1.00` + `02/06/2026,NB-Z,1,0,1.00`; exit 0; `2026-06-02` = `[null,2,0,200]`; `Imported. Rows: 2. Reporting days: 1.`; the whole line `Unassigned tracking codes: NB-X \x282026-06-02\x29\x2C NB-Y (2026-06-02), NB-Z (2026-06-02)`).
+Command: `php artisan test --filter=read_back`
+Red (code of G-1): `Tests: 1 failed (5 assertions)`; `Failed asserting that ... contains "Unassigned tracking codes: NB-X \x282026-06-02\x29\x2C NB-Y (2026-06-02), NB-Z (2026-06-02)"`: the line reads `NB-X (2026-06-02), NB-Y (2026-06-02), NB-Z (2026-06-02)` as the plan says.
+Code: in `successLines()` each code is `strtr(NorthbankFile::printable($code), [',' => '\x2C', '(' => '\x28', ')' => '\x29'])`, only in the list of unassigned codes; `printable()` itself is unchanged (it leaves `,`, `(` and `)` alone, so no other output changes).
+Green: `php artisan test`: `Tests: 72 passed (914 assertions)`.
 Commit: see the next task.

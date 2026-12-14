@@ -138,10 +138,11 @@ final class ImportNorthbankReport extends Command
             $lines[] = "  {$day}  ".$this->format($before[$day] ?? [0, 0, 0]).' -> '.$this->format($after);
         }
 
-        // By day, then by code in byte order.
+        // By day, then by code in byte order. In a code a comma and parentheses are escaped as well (and only here),
+        // so the list can be split again at ", " and " (".
         usort($unassigned, fn (array $a, array $b) => strcmp($a[0], $b[0]) ?: strcmp($a[1], $b[1]));
         $lines[] = 'Unassigned tracking codes: '.($unassigned
-            ? implode(', ', array_map(fn (array $u) => NorthbankFile::printable($u[1])." ({$u[0]})", $unassigned))
+            ? implode(', ', array_map(fn (array $u) => strtr(NorthbankFile::printable($u[1]), [',' => '\x2C', '(' => '\x28', ')' => '\x29'])." ({$u[0]})", $unassigned))
             : 'none');
 
         return $lines;
