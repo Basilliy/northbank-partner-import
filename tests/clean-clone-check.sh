@@ -71,6 +71,8 @@ php artisan key:generate
 touch database/database.sqlite
 php artisan migrate
 php artisan test
+# The suite must not write into the application log: in a fresh clone that file is the one a real failed import writes to.
+[ ! -s storage/logs/laravel.log ] || { cat storage/logs/laravel.log >&2; fail "php artisan test wrote into storage/logs/laravel.log"; }
 
 # 8. Six imports in the order of HANDOVER.md section 3, then one failed import in the form of HANDOVER.md section 4.
 check_import() {
