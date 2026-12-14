@@ -85,7 +85,7 @@ The work went through stages, each with its own agent and a written result: anal
 
 | Measure | Time |
 |---|---|
-| Candidate's active time | TO BE FILLED BY THE ORCHESTRATOR |
-| Working time of the AI agents | TO BE FILLED BY THE ORCHESTRATOR |
+| Candidate's active time | 1 h 17 min, the candidate's own figure (`docs/06-decisions.md`) |
+| Working time of the AI agents | About 4 h 20 min: the sum of the agents' intervals in `docs/worklog.md` before the fourth review. The session that started the agents is not timed |
 
-The three hours of the exercise were counted on the candidate's active time only. `laravel/pint` was removed from the dev dependencies because the locked version needs PHP 8.3 and the exercise says PHP 8.2+.
+The three hours of the exercise were counted on the candidate's active time only. The history was rewritten once before publication, to take one remark of the candidate that is not about the exercise out of earlier commits; `docs/commit-names.md` says what was done and maps the commit names used in earlier documents to the present ones. `laravel/pint` was removed from the dev dependencies because the locked version needs PHP 8.3 and the exercise says PHP 8.2+.
