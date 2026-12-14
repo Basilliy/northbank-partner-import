@@ -1,6 +1,6 @@
 STATUS: PARTIAL
 
-Next step: Step 6 (the clean-clone check). Steps 1 to 5 are done. Step 7 (the sketch) is left for after the stage 6 review.
+Next step: none for the code; the sketch (step 7) is written after the stage 6 review. Steps 1 to 6 are done. Step 7 (the sketch) is left for after the stage 6 review.
 
 ## Changed files
 
@@ -11,6 +11,7 @@ Next step: Step 6 (the clean-clone check). Steps 1 to 5 are done. Step 7 (the sk
 - `composer.json`, `composer.lock`: `laravel/pint` removed from the dev dependencies (step 4).
 - `.github/` (4 workflows), `CHANGELOG.md`, `.styleci.yml`: deleted (step 4).
 - `HANDOVER.md`: the runbook for Operations (step 5), 84 lines.
+- `tests/clean-clone-check.sh`: the clean-clone check (step 6).
 - `docs/05-code-report.md`: this report.
 
 ## Steps
@@ -79,6 +80,18 @@ Green: `test -f HANDOVER.md` succeeds; 84 lines (limit 90); no word about the pi
 Not run in this form: `tee -a imports.log` (a shell feature, no output of its own) and the `database is locked` text (run only on the plan's prototype; no test here, as the plan says).
 
 Commit: see `git log` ("Step 5: ...").
+
+### Step 6. The clean-clone check: done
+
+Command: `bash tests/clean-clone-check.sh /home/claude/reyo-partner/app/vendor` (the vendor argument; Composer was not run in these intermediate runs, the script prints that).
+Red: the script written with items 1 to 6, 8 and the later items, and in item 7 only `touch database/database.sqlite`, `php artisan migrate`, `php artisan test`, without `cp .env.example .env` and `php artisan key:generate`: exit 1 in 21 s. The failure comes earlier than the plan says: with no `.env` the application runs as production, so `php artisan migrate` stops with `APPLICATION IN PRODUCTION.` and `Command cancelled.`, before `php artisan test` is reached. Run by hand in that clone, `php artisan test` then fails: `Tests\Feature\ExampleTest` and every `NorthbankImportTest` test are red (I did not print the exception name `MissingAppKeyException`; the plan's name for the cause is not confirmed by this output).
+Green: with the two lines added, same command: exit 3 in 23 s, output: the status line `?? tests/clean-clone-check.sh`; `composer.lock installs on PHP 8.2.0 (dry run)` and `8.4.0`; `Tests: 56 passed (689 assertions)` inside the clone `Північ банк clone` with CRLF line endings; the six imports with the expected exit codes and substrings; `the endpoint bodies and the sums equal the portal`; `All other checks passed.` and `NOT READY TO SUBMIT: README.md or HANDOVER.md still has 'TO BE FILLED' in it.` The exit 3 is the expected state while the orchestrator has not filled the time cells.
+Exit 0 path: the repository copied to a scratch directory (without `vendor/`), the README cells replaced there by a dummy text, the copy's script run with the vendor argument: exit 0, `CLEAN CLONE CHECK PASSED in <dir>`. The repository itself was not changed for this.
+After each run no `php artisan serve` process was left.
+The script carries comments with its usage and limits. Differences from the plan text: the script prints `All other checks passed.` before `NOT READY TO SUBMIT`; it starts `serve` with `setsid` so the exit trap can stop the whole process group.
+The `git diff --exit-code 516f1ad` check (item 2) passed: `routes/web.php` has CRLF in the working copy and LF in git, and git compares the normalised content.
+
+Commit: see `git log` ("Step 6: ...").
 
 ## Final check
 
