@@ -26,3 +26,12 @@ Status: waiting for the candidate's criticism.
 **Argument.** None. The proposal was agreed without criticism; no objection was raised, so there was nothing to accept or reject.
 
 **Outcome.** Round 2 is closed. `docs/03-architecture.md` is marked agreed with the date and time; its content is unchanged.
+
+## Entry 3. Rework after stage 4 (architect, 14.12, after 17:07)
+
+The specification was reworked after the critique (`docs/04-critique.md`) and the candidate's decisions of 14.12, 17:07 (`docs/04-decisions.md`), without a new argument with the candidate.
+
+- Decision 1 ("the last file wins"): `DeliveryLog`, the two log tables, `--override`, exit code 2, the refused-import sequence, the state diagram of a delivery's life, the log part of the ERD and the four decisions about the log are removed. Two classes remain: the command and `NorthbankFile`.
+- The second class was reconsidered: it is kept on a structural argument (a parser without database access fixes "validate everything, then write", R-32 and I-2) and because the plan names it; one class is recorded as a defensible alternative that no test would notice.
+- Critique remark 4 (accepted): the failed-import sequence has a branch in which a dashboard request's session write makes the import fail with `database is locked`; the component diagram shows the `sessions` table.
+- Diagrams now: component, class, three sequences (successful import, failed import, dashboard read), one state diagram (a reporting day), activity, ERD (one table, stated as trivial). All eight rendered with `mmdc`.

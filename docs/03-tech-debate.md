@@ -30,3 +30,14 @@ Status: waiting for the candidate's criticism.
 **The two points the orchestrator put to the candidate by name.** The orchestrator asked separately about (1) the whole-line quoting check with three new test cases (difference 2 of the spec) and (2) the removal of Pint as planned, with Pint run only on explicit paths before that (section 9 of the spec). The candidate did not answer either point separately. The orchestrator took the answer as agreement to the proposal as written, both points included, and told the candidate so. I record it as the orchestrator stated it: these two points are agreed by that reading of a general answer, not by an explicit answer of the candidate.
 
 **Outcome.** Round 1 is closed. `docs/03-tech-spec.md` is marked agreed with the date and time; the only change of content is that difference 2 now names the three test cases (Q1..Q3) for the coder. No decision changed.
+
+## Entry 3. Rework after stage 4 (architect, 14.12, after 17:07)
+
+The specification was reworked after the critique (`docs/04-critique.md`) and the candidate's decisions of 14.12, 17:07 (`docs/04-decisions.md`), without a new argument with the candidate.
+
+- Decision 1 ("the last file wins"): everything for the delivery log removed: `DeliveryLog`, the migration and its two tables, `--override`, exit code 2, the second test file, `file_sha256`. Section 5 now holds only the read of the "before" totals, the delete and the insert.
+- Decision 4: the skeleton's workflows are deleted, so no CI is "given"; Pint is removed in plan step 4.
+- Critique remark 3 (accepted, fixed): `str_getcsv` drops a carriage return at the end of an unquoted field (rerun: probe p11). A carriage-return check now runs before the quoting check, so "nothing is trimmed" holds by construction.
+- Critique remark 4 (accepted, fixed): a dashboard request's session write is a second cause of `database is locked` (rerun: probe p12); section 5 names it and states that the "before" read is inside the transaction.
+- Critique remark 8: the status line now says that the line checks and the removal of Pint are an inference of the main session (decision 5), not an explicit answer.
+- Unchanged: sections 1 to 4 and 6 to 10 as agreed, the probe numbers p1 to p9, the patterns. Probes p4 and p5 were rerun without the log tables (read totals, delete, insert) with the same results.
