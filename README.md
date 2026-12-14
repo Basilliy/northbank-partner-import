@@ -2,6 +2,7 @@
 
 A Laravel 12 project with one Artisan command, `northbank:import`, that loads a Northbank ZA Affiliate Report (a CSV file) into the `partner_reports` table under the partner key `northbank-za`. The existing endpoint `GET /reports/partners-summary?partner=northbank-za&day=YYYY-MM-DD` then serves it to the dashboard, unchanged.
 The agreed behaviour, the acceptance checks and the open business questions are in [SPEC.md](SPEC.md). The runbook for Operations is in [HANDOVER.md](HANDOVER.md).
+The optional extension, a sketch of how to measure a reporting bottleneck and decide whether ClickHouse or a Rust worker would help, is in [docs/sketch-reporting-bottleneck.md](docs/sketch-reporting-bottleneck.md).
 
 ## Requirements and setup
 
