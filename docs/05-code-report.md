@@ -1,6 +1,6 @@
 STATUS: DONE
 
-Steps 1 to 6 and the final check are done; run 3 added the fixes F-1 to F-10 after the code review (section "Fixes after the code review" below, with the final check repeated after them). Not part of this run: step 7 (the sketch, written after the stage 6 review, with its link in `README.md`), and the two time cells of `README.md`, which the orchestrator fills; until then `tests/clean-clone-check.sh` ends with exit 3. Step 7 (the sketch) is left for after the stage 6 review.
+Steps 1 to 7 and the final check are done. Run 3 added the fixes F-1 to F-10 after the first code review (section "Fixes after the code review"). Run 4 added G-1 to G-6 after the second review: four small fixes, one test-only task and the sketch, step 7 (section "Remarks of the second review and the sketch", with the final check repeated at its end). Not done by the coder: the two time cells of `README.md`, which the orchestrator fills; until then `tests/clean-clone-check.sh` ends with exit 3.
 
 ## Changed files
 
@@ -329,4 +329,57 @@ Files: `docs/sketch-reporting-bottleneck.md` (new, 62 lines) and one line in `RE
 No test: the plan says check and read. Red, before the files existed: `git cat-file -e HEAD:docs/sketch-reporting-bottleneck.md` printed `fatal: path 'docs/sketch-reporting-bottleneck.md' exists on disk, but not in 'HEAD'` at the moment the file was written but not committed, exit 128 (the file was absent from the last commit); `grep -c 'sketch-reporting-bottleneck' README.md` printed `0`.
 Green: `test -f docs/sketch-reporting-bottleneck.md` succeeds; `grep -c 'sketch-reporting-bottleneck' README.md` prints `1`; `wc -l` prints 62 for the sketch; `grep -c 'TO BE FILLED BY THE ORCHESTRATOR' README.md` still prints `2`.
 Check of item 7, read against items 3 and 4 of the plan: six parts in the plan's order (the short answer; what exists; what was measured here, and how little that is; what was not measured, introduced by "What was not measured"; how to measure, in this order, with five steps each naming its output and the decision it feeds; the decision rule). `grep -o` of every number in the file gives only: 0.0135, 0.1, 0.34, 0.43, 1,000,000, 10, 12.4, 146,000, 2, 20, 4, 40, 5, 50, 6 (in "4 of 6"), 7, 7,300, 944, 95, 99, and the digits of the file names `docs/06-code-review.md`, `docs/06-code-review-2.md`, `docs/03-tech-spec.md` and "run p2": all on the plan's list (the percentiles are written "50th, 95th and 99th"; "an hour" is in words). Each measured figure stands next to its source and carries "once, on one machine, on SQLite". About the author the file says only: two cases and their figures (logs of the servers moved from files to ClickHouse, about 5 to 10 GB per feature; a marketing report on 20 to 40 GB, 40 minutes to an hour on PostgreSQL and at most 20 minutes on ClickHouse; the reports and queries for analysts and marketing rebuilt around ClickHouse) and a sentence about the candidate and Rust [its wording was removed from the history at the candidate's request, see docs/06-decisions.md]. No employer name, technology or figure beyond `docs/01-grilling.md`, question 5. The general statements on ClickHouse and Rust are worded "is expected to". The thresholds are the named blanks `TARGET_P95`, `MAX_QUERY_TIME` and `MAX_IMPORT_TIME` for the company's numbers. Not checked: that the wording reads well to the candidate, who reads it before the demonstration.
-Commit: see the final check below.
+Commit: `caa6304` (`Step 7: the sketch on measuring a reporting bottleneck, with its link in the README`).
+
+### Changed files in run 4
+
+- `app/Console/Commands/ImportNorthbankReport.php`: the `catch` writes the two lines of O-4 first and calls `Log::error` inside its own `try` (third line when that throws); in the list of unassigned codes `,`, `(` and `)` of a code are shown as `\x2C`, `\x28`, `\x29` (G-1, G-2).
+- `tests/Feature/NorthbankImportTest.php`: T2.10, T1.5, T2.11 (70 to 73 tests) and the import of `NorthbankFile`.
+- `README.md` (91 lines): the sentence on printed text (G-4); the one-line link to the sketch (G-6). The two time cells are untouched.
+- `HANDOVER.md` (87 lines): the lock sentence and the item on waiting (G-5).
+- `docs/sketch-reporting-bottleneck.md` (new, 62 lines): the sketch (G-6).
+- `docs/05-code-report.md`: this section.
+
+## Final check after run 4
+
+State checked: HEAD `caa6304` (the tree of the commit that holds this report differs from it only by this section); PHP 8.3.6, SQLite, Linux.
+
+**All tests.** `php artisan test`: `Tests: 73 passed (929 assertions)` (3 starter tests and 70 of `NorthbankImportTest`: the 67 of run 3 and T2.10, T1.5, T2.11). Also inside the clean clone, below.
+
+**Comparison with the portal.** `php artisan test --filter=test_daily_totals_match_portal`: `Tests: 1 passed (16 assertions)`. On the loaded database through HTTP, in the clean-clone check (item 9): `the endpoint bodies and the sums equal the portal`.
+
+**Clean-clone check, with Composer.** `TMPDIR=/tmp/reyo-coder bash tests/clean-clone-check.sh` (no argument, a full install; `TMPDIR` only moves the scratch directory), exit 3, the expected state while the time cells are open. In the clone `.../Північ банк clone` (CRLF checkout): `Package operations: 111 installs, 0 updates, 0 removals`; the GitHub archive downloads failed (`Could not authenticate against github.com`) and Composer fell back to git clones from its cache; `composer.lock installs on PHP 8.2.0 (dry run)` and `8.4.0`; `Tests: 73 passed (929 assertions)` inside the clone; the six imports with the exit codes and substrings of the plan (day lines of `2026-06-02`: `0 / 0 / 0.00 -> 18 / 4 / 193.45`, `18 / 4 / 193.45 -> 18 / 3 / 169.70`, `18 / 3 / 169.70 -> 18 / 3 / 169.70`, `18 / 3 / 169.70 -> 18 / 4 / 193.45`, `18 / 4 / 193.45 -> 18 / 3 / 169.70`) and the import of `portal.csv` through `tee` with `pipefail` (exit 1); `the endpoint bodies and the sums equal the portal`; `All other checks passed.`; `NOT READY TO SUBMIT: README.md or HANDOVER.md still has 'TO BE FILLED' in it.` The proxy reported two refused connections to `packagist.org:443` (HTTP 403); the install did not need it. The scratch directory (16 GB with two clones, one from an earlier attempt of mine that I stopped) was deleted. The exit 0 path (cells filled) was not run: the cells are the orchestrator's.
+
+**Acceptance checks of `SPEC.md`** (feature tests that read the endpoint; each also asserts J-LEGACY):
+
+| Check | Command | Output |
+|---|---|---|
+| 1. `legacy` test and `routes/web.php` unchanged | `php artisan test --filter=PartnerSummaryTest`; `git diff --exit-code 516f1ad -- routes/web.php tests/Feature/PartnerSummaryTest.php database/migrations/2026_01_01_000000_create_partner_reports.php fixtures` | `Tests: 1 passed (2 assertions)`; diff exit 0, no output |
+| 2. First delivery | `--filter=test_first_delivery` | `1 passed (13 assertions)` |
+| 3. Correction | `--filter=test_correction` | `1 passed (10 assertions)` |
+| 4. Portal | `--filter=test_daily_totals_match_portal` | `1 passed (16 assertions)` |
+| 5. Replay | `--filter='test_replay\|test_a_replay'` | `2 passed (37 assertions)` |
+| 6. Failed import | `--filter=test_malformed_file_fails` | `1 passed (20 assertions)` |
+
+**The new tests.** `--filter=test_failed_write` (T2.5, T2.9, T2.10): `3 passed (59 assertions)`; T1.5 `1 passed (7 assertions)`; T2.11 `1 passed (15 assertions)`.
+
+## What was not checked in run 4, and why
+
+- PHP 8.2 and 8.4: only 8.3.6 is installed; the lockfile was checked only with `composer install --dry-run` as 8.2.0 and 8.4.0. The new code uses nothing newer than 8.2 (`catch (Throwable)` without a variable is 8.0; read, not run).
+- Style: Pint is not installed (removed in step 4); the changed PHP files follow the Laravel preset by hand (spec section 9); in the test file the new import `App\Northbank\NorthbankFile` stands first, in alphabetical order.
+- A really unwritable `laravel.log` (a directory in place of the file, as in the review's remark 1): T2.10 makes `Log::error` throw through a mock, which is the same code path, but I did not run the real file case by hand.
+- The overlap failures (`database is locked`): not run; the handover quotes the two reviews with their figures and says so.
+- The sketch: only the figures and the author facts were checked against the plan and the sources; its sentences about ClickHouse and Rust are reasoning and were not tested against any system.
+- The exit 0 path of the clean-clone check; other databases, other operating systems, the rendering on GitHub: as before.
+- `composer audit`: not run (the network refuses `packagist.org`).
+
+## Departures from the plan in run 4
+
+- The ponytail address opened but returned only a summary; I worked by the short form in the instruction.
+- G-3 and G-6 are recorded as the plan says (red recorded with a temporary edit; red for the sketch is the missing file). In G-6 the red of `test -f` was shown by `git cat-file -e HEAD:...` because the file already existed on disk when I tried it.
+- None for the specifications: no contradiction found between the plan and `docs/03-*`.
+
+## Simplifications in run 4
+
+- The three escapes in the list of unassigned codes are one `strtr` over the output of `printable()`, not a change of `printable()`. Limit: it works because `printable()` never produces those three bytes; if rule P ever starts to escape them itself, this call is dropped.
+- The third line of O-4 says only that the log failed. Limit: the reason is not shown, since the exception text of a log failure can carry bytes of the file; add it through `printable()` if Operations needs it.
