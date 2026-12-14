@@ -309,4 +309,10 @@ Test: T2.11 `test_the_file_name_in_the_log_is_printable` (as T2.5 with `Log::spy
 Command: `php artisan test --filter=file_name_in_the_log`
 Green at once, as the plan says (code unchanged): `Tests: 1 passed (15 assertions)`; the whole suite `Tests: 73 passed (929 assertions)`.
 Red, recorded as the plan asks, with a temporary edit (`'file' => $file` in the `Log::error` context; restored, `git status` shows only the test file): `Tests: 1 failed (7 assertions)`; `Failed asserting that two strings are identical.` `-'/tmp/nb-7aa3be32 \xC3\x9C.csv'` `+'/tmp/nb-7aa3be32 Ü.csv'` at the `file` assertion.
+Commit: `9fc7d9a` (`Fix G-3: test that the file name in the log goes through rule P`).
+
+### G-4. README: how text is printed, narrowed to what the command does: done
+
+No test of its own: the plan says step 6 checks it (the clean-clone check, at the end). Checked now: `wc -l README.md` prints `90` (limit 90); `grep -c 'TO BE FILLED BY THE ORCHESTRATOR' README.md` prints `2` (both time cells untouched); `grep -c 'shown as `\x2C`, `\x28` and `\x29` as well' README.md` prints `1`; `grep -c 'never read as markup' README.md` prints `0` (the old claim is gone); `php artisan test`: `Tests: 73 passed (929 assertions)`.
+Changed: the second sentence of the line on standard output (line 29) now reads as the plan gives it: bytes outside printable ASCII and the backslash as `\xHH`; in the list of unassigned codes a comma and parentheses inside a code as `\x2C`, `\x28`, `\x29` as well; the command writes its lines raw, so nothing in them is read as markup or as a terminal command.
 Commit: see the next task.

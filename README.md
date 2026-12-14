@@ -26,7 +26,7 @@ php artisan northbank:import {file}
 `{file}` is the path of one Northbank CSV file, as typed (relative to the current directory or absolute). There are no options.
 
 - Exit code 0: the file was imported. Any other exit code means that nothing was changed. Exit code 1: the file was refused or the write failed; it also covers a crash or a usage error, for example a missing argument. Exit code 255: PHP itself stopped, for example at its memory limit (a year of 146,000 rows needs more than 128M and passes with 256M).
-- All messages go to standard output. Text taken from the file or from the path is printed with every byte outside printable ASCII, and the backslash, as `\xHH`: it is never read as markup or as a terminal command.
+- All messages go to standard output. Text taken from the file or from the path is printed with every byte outside printable ASCII, and the backslash, as `\xHH`; in the list of unassigned codes a comma and parentheses inside a code are shown as `\x2C`, `\x28` and `\x29` as well. The command writes its lines raw, so nothing in them is read as markup or as a terminal command.
 - Every day line shows `registrations / first deposits / commission in ZAR`, the totals of the stored rows of that day before the import, then `->`, then the totals the file wrote.
 
 Import of `fixtures/initial.csv` into an empty database:
