@@ -77,7 +77,7 @@ A file is malformed, exit 1, if:
 - a day and code occur twice;
 - a carriage return appears outside a CRLF line ending.
 
-CRLF line endings, a byte order mark, a missing final newline, empty lines and correctly quoted fields without a line break inside are accepted. Text taken from the file or from its path is printed with every byte outside printable ASCII, and the backslash, as `\xHH`.
+CRLF line endings, a byte order mark, a missing final newline, empty lines and correctly quoted fields without a line break inside are accepted. Text taken from the file or from its path is printed with every byte outside printable ASCII, and the backslash, as `\xHH`; in the list of unassigned codes a comma and parentheses inside a code are printed as `\x2C`, `\x28` and `\x29` as well.
 
 ## How this was made
 
