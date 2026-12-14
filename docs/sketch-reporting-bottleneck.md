@@ -20,13 +20,13 @@ Each figure below was taken once, on one machine, on SQLite, by a reviewer or th
 
 - The endpoint's query, run directly on the database file with 1,000,000 rows: 0.43 ms, using the unique index (`docs/06-code-review.md`, security table, "Denial of service").
 - An import of 1,000,000 rows: 12.4 s and 944 MB of memory (`docs/06-code-review-2.md`, the same row).
-- 50 reads of one day during that import: all saw the old state, the slowest took 0.34 s (`docs/06-code-review-2.md`, "Readers during an import").
+- In another run of the same size, 50 reads of one day during an import of 1,000,000 rows all saw the old state, and the slowest took 0.34 s; that import then failed with `database is locked` (`docs/06-code-review-2.md`, "Readers during an import"). The source does not say whether the reads went over HTTP.
 - A year of 146,000 rows imported while the endpoint was requested every 0.1 s: 4 of 6 imports failed with `database is locked`, and nothing was changed (`docs/06-code-review-2.md`, remark 2).
-- Validation of 7,300 rows: 0.0135 s (`docs/03-tech-spec.md`, run p2).
+- The architect's probe of the validation patterns, written before the application code existed, on 7,300 rows: 0.0135 s (`docs/03-tech-spec.md`, run p2). The application's own parser, `NorthbankFile::parse`, on 7,300 valid rows: 0.0187 s, best of 5 (`docs/06-code-review-3.md`, remark 3).
 
 ## What was not measured
 
-- The endpoint over HTTP, so the time of the framework and of the session write.
+- The time of the framework and of the session write within a request: no figure above separates them.
 - Any latency under concurrent requests.
 - The real volume of a year of Northbank data, and of the other partners.
 - The split of the 12.4 s between reading, validating and writing.
@@ -52,7 +52,7 @@ Cheaper steps come first, each tied to one measurement:
 
 **ClickHouse** is expected to help if the slow part is a scan or an aggregate over many days or many partners that a row store answers only in minutes. Two cases from the author's practice sit here, and only here. They are not about this endpoint:
 
-- Logs of the servers, which payment systems, users and other sources wrote into files, made searching and statistics hard. They were moved to ClickHouse: about 5 to 10 GB of logs per feature.
+- Application logs were kept in files on the servers, and data that came from payment systems, users and other sources was stored in them. That made searching and statistics hard. All logs were moved to ClickHouse: about 5 to 10 GB of logs per feature.
 - A marketing report built on 20 to 40 GB of data took 40 minutes to an hour on PostgreSQL and at most 20 minutes on ClickHouse. The reports and queries for analysts and marketing were rebuilt around it.
 
 Against ClickHouse here: this endpoint is a lookup by key that already takes under a millisecond in the database on the one measurement above, and replacing whole days needs a transaction. A second store would have to be kept in step with corrections. Switch only when the second and third steps show a scan or an aggregate over many rows as the dominant time, at more than the company's own figure `MAX_QUERY_TIME` for a report of the agreed size.
