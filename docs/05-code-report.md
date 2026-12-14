@@ -1,12 +1,12 @@
 STATUS: PARTIAL
 
-Next step: Step 2 (correction and replay). Steps 4 to 7 change no PHP file; step 7 (the sketch) is left for after the stage 6 review.
+Next step: Step 3 (malformed file). Steps 4 to 7 change no PHP file; step 7 (the sketch) is left for after the stage 6 review.
 
 ## Changed files
 
-- `app/Console/Commands/ImportNorthbankReport.php`: command `northbank:import {file}`; reads the file, prints O-1 and O-2, stores the rows, exit 0 (step 1).
+- `app/Console/Commands/ImportNorthbankReport.php`: command `northbank:import {file}`; reads the file, prints O-1 and O-2, exit 0 (step 1); one transaction with the grouped read of the before totals, the delete and the insert in chunks of 100, O-4 and exit 1 on a database error (step 2).
 - `app/Northbank/NorthbankFile.php`: bytes to rows by day (conversion and mapping, constants `PARTNER`, `HEADER`, `CAMPAIGNS`) (step 1).
-- `tests/Feature/NorthbankImportTest.php`: T1.1 (`test_first_delivery_reaches_the_dashboard`) and T1.2 (`test_own_data_amounts_codes_and_limits`), helpers `import`, `importBytes`, `assertDay`, `assertLegacy`.
+- `tests/Feature/NorthbankImportTest.php`: T1.1 (`test_first_delivery_reaches_the_dashboard`), T1.2 (`test_own_data_amounts_codes_and_limits`); step 2: T2.1 `test_correction_replaces_whole_days`, T2.2 `test_daily_totals_match_portal`, T2.3 `test_replay_gives_the_same_state`, T2.4 `test_a_replay_writes_the_days_again`, T2.5 `test_failed_write_changes_nothing`, T2.6 `test_an_older_file_wins_and_the_output_shows_it`, T2.7 `test_more_rows_than_one_chunk`; helpers `import`, `importBytes`, `importBoth`, `assertDay`, `assertLegacy`, `assertCorrectedState`, `assertInitialState`.
 - `docs/05-code-report.md`: this report.
 
 ## Steps
@@ -28,7 +28,20 @@ By hand, on a migrated empty scratch database (`/tmp/reyo-coder/x.sqlite`): `php
     Unassigned tracking codes: NB-OLD (2026-06-02)
     exit 0
 
-Commit: see `git log` ("Step 1: ...").
+Commit: 4cd9008.
+
+### Step 2. Correction and replay: done
+
+Command: `php artisan test`
+
+Red (code of step 1, tests T2.1 to T2.7 added): `Tests: 6 failed, 3 passed`. T2.1 to T2.6 fail with `UniqueConstraintViolationException`: `SQLSTATE[23000]: Integrity constraint violation: 19 UNIQUE constraint failed: partner_reports.partner, partner_reports.day, partner_reports.code`, as the plan states. T2.7 is green with the code of step 1, as the plan says it must be (single import); it was not broken to see it fail.
+Green: `Tests: 12 passed (149 assertions)`.
+Extra check by hand of T2.5: with the transaction removed (a temporary edit, restored) only `failed write changes nothing` fails; `Tests: 1 failed, 11 passed`.
+Pint: `vendor/bin/pint --test <the three PHP files>` passed; without `--test` changed nothing.
+By hand, four imports on a scratch database (`initial`, `replacement`, `initial`, `replacement`): all exit 0; the day lines of 2026-06-02 are `0 / 0 / 0.00 -> 18 / 4 / 193.45`, `18 / 4 / 193.45 -> 18 / 3 / 169.70`, `18 / 3 / 169.70 -> 18 / 4 / 193.45`, `18 / 4 / 193.45 -> 18 / 3 / 169.70`, as the plan lists.
+`php artisan test --filter=portal`: `Tests: 1 passed (16 assertions)`.
+
+Commit: see `git log` ("Step 2: ...").
 
 ## Final check
 
@@ -47,4 +60,4 @@ None so far.
 ## Simplifications
 
 - `NorthbankFile::parse` treats the first line as the header and checks nothing; a well-formed file is assumed. Limit: any bad file stores wrong values or ends in an uncaught error. Replace in step 3 with the reading rules and field rules (that step is the replacement).
-- `ImportNorthbankReport::handle` has no transaction, no delete, one insert for all rows, one `IN` query for all days, no error handling. Limit: a second import of the same day fails on the unique key; a large file can exceed the bound-value limit of a database. Replace in step 2 (transaction, delete, chunks of 100, O-4).
+- `ImportNorthbankReport::handle` still ends in an uncaught error for a missing file or an unreadable value (O-3 comes in step 3). The after totals and the unassigned list are computed in PHP from the file's rows, not read back from the database; they are what the file wrote. Limit: valid while the transaction either writes all rows or fails.

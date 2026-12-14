@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Northbank\NorthbankFile;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 final class ImportNorthbankReport extends Command
 {
@@ -18,14 +19,21 @@ final class ImportNorthbankReport extends Command
 
         $this->line("Northbank ZA (northbank-za): {$file}");
 
-        // Simplification: step 1 has no error handling; a missing file or a bad value ends in an
-        // uncaught error. Replaced by O-3 and O-4 in steps 2 and 3.
+        // Simplification: a missing file or a bad value still ends in an uncaught error. Replaced by O-3 in step 3.
         $parsed = NorthbankFile::parse(file_get_contents($file));
         $days = $parsed->days;
 
-        $before = $this->storedTotals(array_keys($days));
         $rows = array_merge(...array_values($days));
-        DB::table('partner_reports')->insert($rows);
+
+        try {
+            $before = DB::transaction(fn () => $this->replaceDays($days, $rows));
+        } catch (Throwable $e) {
+            report($e);
+            $this->line('Import failed: '.$e->getMessage());
+            $this->line('Nothing was changed.');
+
+            return 1;
+        }
 
         $this->line(sprintf('Imported. Rows: %d. Reporting days: %d.', count($rows), count($days)));
 
@@ -52,18 +60,35 @@ final class ImportNorthbankReport extends Command
         return 0;
     }
 
-    /** @return array<string, array{0: int, 1: int, 2: int}> day => registrations, first deposits, commission */
-    private function storedTotals(array $days): array
+    /**
+     * Runs inside the transaction: the grouped reads, the deletes, the inserts, in this order and with
+     * nothing between them. No statement binds more than 700 values (100 days or 100 rows of 7 columns).
+     *
+     * @return array<string, array{0: int, 1: int, 2: int}> day => registrations, first deposits, commission, as stored before
+     */
+    private function replaceDays(array $days, array $rows): array
     {
+        $chunks = array_chunk(array_keys($days), 100);
         $totals = [];
-        $stored = DB::table('partner_reports')
-            ->where('partner', NorthbankFile::PARTNER)
-            ->whereIn('day', $days)
-            ->groupBy('day')
-            ->selectRaw('day, SUM(registrations) AS r, SUM(first_deposits) AS f, SUM(commission_minor) AS c')
-            ->get();
-        foreach ($stored as $row) {
-            $totals[$row->day] = [(int) $row->r, (int) $row->f, (int) $row->c];
+
+        foreach ($chunks as $chunk) {
+            $stored = DB::table('partner_reports')
+                ->where('partner', NorthbankFile::PARTNER)
+                ->whereIn('day', $chunk)
+                ->groupBy('day')
+                ->selectRaw('day, SUM(registrations) AS r, SUM(first_deposits) AS f, SUM(commission_minor) AS c')
+                ->get();
+            foreach ($stored as $row) {
+                $totals[$row->day] = [(int) $row->r, (int) $row->f, (int) $row->c];
+            }
+        }
+
+        foreach ($chunks as $chunk) {
+            DB::table('partner_reports')->where('partner', NorthbankFile::PARTNER)->whereIn('day', $chunk)->delete();
+        }
+
+        foreach (array_chunk($rows, 100) as $chunk) {
+            DB::table('partner_reports')->insert($chunk);
         }
 
         return $totals;

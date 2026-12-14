@@ -13,6 +13,9 @@ class NorthbankImportTest extends TestCase
 
     private const H = "Report Date,Tracking ID,Sign Ups,First Depositors,Net Commission (ZAR)\n";
 
+    // The three rows of fixtures/replacement.csv, written out so that no variant is built from fixture bytes.
+    private const R = self::H."02/06/2026,NB-A,11,2,120.45\n02/06/2026,NB-B,5,1,50.00\n02/06/2026,NB-X,2,0,-0.75\n";
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -54,6 +57,27 @@ class NorthbankImportTest extends TestCase
         $this->getJson("/reports/partners-summary?partner={$partner}&day={$day}")
             ->assertOk()
             ->assertExactJson(['data' => $data]);
+    }
+
+    private function importBoth(): void
+    {
+        $this->assertSame(0, $this->import(base_path('fixtures/initial.csv')));
+        $this->assertSame(0, $this->import(base_path('fixtures/replacement.csv')));
+    }
+
+    /** J-02-CORRECTED, J-03 and J-LEGACY. */
+    private function assertCorrectedState(): void
+    {
+        $this->assertDay('2026-06-02', [[null, 2, 0, -75], [101, 11, 2, 12045], [202, 5, 1, 5000]]);
+        $this->assertDay('2026-06-03', [[101, 4, 0, 0]]);
+        $this->assertLegacy();
+    }
+
+    private function assertInitialState(): void
+    {
+        $this->assertDay('2026-06-02', [[null, 3, 1, 2000], [101, 10, 2, 12345], [202, 5, 1, 5000]]);
+        $this->assertDay('2026-06-03', [[101, 4, 0, 0]]);
+        $this->assertLegacy();
     }
 
     private function assertLegacy(): void
@@ -115,6 +139,135 @@ class NorthbankImportTest extends TestCase
             $out
         );
 
+        $this->assertLegacy();
+    }
+
+    public function test_correction_replaces_whole_days(): void
+    {
+        $this->assertSame(0, $this->import(base_path('fixtures/initial.csv')));
+        $this->assertSame(0, $this->import(base_path('fixtures/replacement.csv')));
+
+        $this->assertCorrectedState();
+
+        $out = Artisan::output();
+        $this->assertStringContainsString('2026-06-02  18 / 4 / 193.45 -> 18 / 3 / 169.70', $out);
+        $this->assertStringNotContainsString('2026-06-03', $out);
+    }
+
+    public function test_daily_totals_match_portal(): void
+    {
+        $this->importBoth();
+
+        $lines = preg_split('/\r\n|\n/', trim(file_get_contents(base_path('fixtures/portal.csv'))));
+        $this->assertSame('day,registrations,first_deposits,commission_zar', array_shift($lines));
+        $this->assertCount(2, $lines);
+
+        foreach ($lines as $line) {
+            [$day, $registrations, $firstDeposits, $commissionZar] = explode(',', $line);
+            $data = $this->getJson("/reports/partners-summary?partner=northbank-za&day={$day}")->assertOk()->json('data');
+
+            $this->assertSame((int) $registrations, array_sum(array_column($data, 'registrations')));
+            $this->assertSame((int) $firstDeposits, array_sum(array_column($data, 'first_deposits')));
+            $this->assertSame((int) str_replace('.', '', $commissionZar), array_sum(array_column($data, 'commission_minor')));
+        }
+
+        $sums = fn (string $day) => array_map(
+            fn (string $key) => array_sum(array_column($this->getJson("/reports/partners-summary?partner=northbank-za&day={$day}")->json('data'), $key)),
+            ['registrations', 'first_deposits', 'commission_minor']
+        );
+        $this->assertSame([18, 3, 16970], $sums('2026-06-02'));
+        $this->assertSame([4, 0, 0], $sums('2026-06-03'));
+        $this->assertLegacy();
+    }
+
+    public function test_replay_gives_the_same_state(): void
+    {
+        $initial = base_path('fixtures/initial.csv');
+        $replacement = base_path('fixtures/replacement.csv');
+
+        $this->assertSame(0, $this->import($initial));
+        $this->assertSame(0, $this->import($initial));
+        $this->assertInitialState();
+
+        $this->assertSame(0, $this->import($replacement));
+        $this->assertSame(0, $this->import($replacement));
+        $this->assertCorrectedState();
+        $this->assertStringContainsString('2026-06-02  18 / 3 / 169.70 -> 18 / 3 / 169.70', Artisan::output());
+    }
+
+    public function test_a_replay_writes_the_days_again(): void
+    {
+        $replacement = base_path('fixtures/replacement.csv');
+        $this->importBoth();
+
+        $nbA = fn () => DB::table('partner_reports')->where(['partner' => 'northbank-za', 'day' => '2026-06-02', 'code' => 'NB-A']);
+        $nbB = fn () => DB::table('partner_reports')->where(['partner' => 'northbank-za', 'day' => '2026-06-02', 'code' => 'NB-B']);
+
+        $nbA()->update(['registrations' => 99]);
+        $this->assertSame(0, $this->import($replacement));
+        $this->assertCorrectedState();
+        $this->assertStringContainsString('2026-06-02  106 / 3 / 169.70 -> 18 / 3 / 169.70', Artisan::output());
+
+        // Same day total (18), other split: a replay that skips a day with equal totals would keep this.
+        $nbA()->update(['registrations' => 10]);
+        $nbB()->update(['registrations' => 6]);
+        $this->assertDay('2026-06-02', [[null, 2, 0, -75], [101, 10, 2, 12045], [202, 6, 1, 5000]]);
+        $this->assertSame(0, $this->import($replacement));
+        $this->assertCorrectedState();
+        $this->assertStringContainsString('2026-06-02  18 / 3 / 169.70 -> 18 / 3 / 169.70', Artisan::output());
+    }
+
+    public function test_failed_write_changes_nothing(): void
+    {
+        $this->importBoth();
+
+        DB::unprepared("CREATE TRIGGER t_fail BEFORE INSERT ON partner_reports WHEN NEW.code = 'NB-FAIL' BEGIN SELECT RAISE(ABORT, 'forced write failure'); END");
+
+        $file = self::H
+            ."02/06/2026,NB-A,99,9,999.99\n"
+            ."03/06/2026,NB-A,7,7,7.00\n"
+            ."03/06/2026,NB-FAIL,1,0,1.00\n";
+
+        $this->assertSame(1, $this->importBytes($file));
+        $out = Artisan::output();
+        $this->assertStringContainsString('Import failed:', $out);
+        $this->assertStringContainsString('forced write failure', $out);
+        $this->assertStringContainsString('Nothing was changed.', $out);
+        $this->assertStringNotContainsString('Imported.', $out);
+        $this->assertCorrectedState();
+
+        DB::unprepared('DROP TRIGGER t_fail');
+
+        $this->assertSame(0, $this->importBytes($file));
+        $this->assertDay('2026-06-02', [[101, 99, 9, 99999]]);
+        $this->assertDay('2026-06-03', [[null, 1, 0, 100], [101, 7, 7, 700]]);
+        $this->assertLegacy();
+    }
+
+    public function test_an_older_file_wins_and_the_output_shows_it(): void
+    {
+        $this->importBoth();
+
+        $this->assertSame(0, $this->import(base_path('fixtures/initial.csv')));
+        $this->assertInitialState();
+        $out = Artisan::output();
+        $this->assertStringContainsString('2026-06-02  18 / 3 / 169.70 -> 18 / 4 / 193.45', $out);
+        $this->assertStringContainsString('2026-06-03  4 / 0 / 0.00 -> 4 / 0 / 0.00', $out);
+
+        $this->assertSame(0, $this->import(base_path('fixtures/replacement.csv')));
+        $this->assertCorrectedState();
+    }
+
+    public function test_more_rows_than_one_chunk(): void
+    {
+        $rows = '';
+        for ($i = 1; $i <= 250; $i++) {
+            $rows .= sprintf("01/08/2026,U%03d,1,0,0.01\n", $i);
+        }
+
+        $this->assertSame(0, $this->importBytes(self::H.$rows));
+        $this->assertDay('2026-08-01', [[null, 250, 0, 250]]);
+        $this->assertStringContainsString('2026-08-01  0 / 0 / 0.00 -> 250 / 0 / 2.50', Artisan::output());
         $this->assertLegacy();
     }
 }
