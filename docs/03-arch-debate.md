@@ -18,3 +18,11 @@ Alternatives rejected: one class for everything; a service layer with repositori
 Weakest points: the command is the largest class (150 to 200 lines); arrays with documented shapes instead of value classes; a year-long file is one transaction.
 
 Status: waiting for the candidate's criticism.
+
+## Entry 2. Closing of round 2 (14.12, 16:06, Kyiv time)
+
+**The candidate's answer, word for word, as passed by the orchestrator:** «согласовано»
+
+**Argument.** None. The proposal was agreed without criticism; no objection was raised, so there was nothing to accept or reject.
+
+**Outcome.** Round 2 is closed. `docs/03-architecture.md` is marked agreed with the date and time; its content is unchanged.

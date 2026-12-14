@@ -1,6 +1,6 @@
 # 03. Architecture: Northbank ZA in Partners Summary
 
-Stage 3, round 2. **Status: proposal, not yet agreed by the candidate.** The argument is in `docs/03-arch-debate.md`.
+Stage 3, round 2. **Status: agreed by the candidate on 14.12 at 16:06 (Kyiv time), without objections, as proposed.** The record is in `docs/03-arch-debate.md`, entry 2.
 
 Built on the agreed technology (`docs/03-tech-spec.md`, "the spec") and on the plan (`docs/02-plan.md`, its data model, output contract O-1..O-6 and tests T-n). Other references as in the spec: R, F, A, I, V, L, W from `docs/01-analysis.md`. Every diagram below was rendered with `mmdc` 11.16.0 (section "Rendering"). Names of tables and fields are those of the plan's data model, unchanged.
 
