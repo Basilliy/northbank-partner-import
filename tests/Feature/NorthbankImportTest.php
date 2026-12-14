@@ -368,6 +368,35 @@ class NorthbankImportTest extends TestCase
         $this->assertCorrectedState();
     }
 
+    /** T2.12: any failure inside the transaction is reported and changes nothing, whatever its class (review 4, remark 6). */
+    public function test_any_failure_inside_the_transaction_is_reported_and_changes_nothing(): void
+    {
+        $this->importBoth();
+
+        Log::spy();
+
+        // After the two deliveries, or they fail too. An Error is not an Exception: only catch (Throwable) sees it.
+        DB::listen(function ($query) {
+            if (str_starts_with($query->sql, 'insert into "partner_reports"')) {
+                throw new \Error('<info>listener</info> failed');
+            }
+        });
+
+        $this->assertSame(1, $this->importBytes(self::H
+            ."02/06/2026,NB-A,99,9,999.99\n"
+            ."03/06/2026,NB-A,7,7,7.00\n"));
+
+        $out = Artisan::output();
+        $this->assertSame(0, preg_match('/[^\x20-\x7E\n]/', $out));
+        $this->assertStringContainsString("Import failed: <info>listener</info> failed\nNothing was changed.\n", $out);
+        $this->assertStringNotContainsString('Imported.', $out);
+
+        Log::shouldHaveReceived('error')->once()->withArgs(function ($text, $context) {
+            return $context['exception'] === \Error::class && $context['message'] === '<info>listener</info> failed';
+        });
+        $this->assertCorrectedState();
+    }
+
     public function test_more_rows_than_one_chunk(): void
     {
         $rows = '';
