@@ -1,6 +1,6 @@
 STATUS: PARTIAL
 
-Next step: Step 5 (HANDOVER.md). Steps 1 to 4 are done. Step 7 (the sketch) is left for after the stage 6 review.
+Next step: Step 6 (the clean-clone check). Steps 1 to 5 are done. Step 7 (the sketch) is left for after the stage 6 review.
 
 ## Changed files
 
@@ -10,6 +10,7 @@ Next step: Step 5 (HANDOVER.md). Steps 1 to 4 are done. Step 7 (the sketch) is l
 - `README.md`: the project's own README (88 lines), replaces the stock one (step 4).
 - `composer.json`, `composer.lock`: `laravel/pint` removed from the dev dependencies (step 4).
 - `.github/` (4 workflows), `CHANGELOG.md`, `.styleci.yml`: deleted (step 4).
+- `HANDOVER.md`: the runbook for Operations (step 5), 77 lines.
 - `docs/05-code-report.md`: this report.
 
 ## Steps
@@ -69,6 +70,15 @@ The README has 88 lines (limit 90). Both time cells are `TO BE FILLED BY THE ORC
 `.gitattributes` still lists `/.github`, `CHANGELOG.md` and `.styleci.yml` as `export-ignore`; harmless for paths that no longer exist, and the file is not in the plan.
 
 Commit: see `git log` ("Step 4: ...").
+
+### Step 5. HANDOVER.md for Operations: done
+
+Red: `test -f HANDOVER.md` fails (exit 1, the file did not exist).
+Written from real runs on a fresh scratch database (`/tmp/reyo-coder/s5.sqlite`, `DB_DATABASE` set for every command): `migrate`, `initial.csv`, `replacement.csv`; `php artisan serve --port=8798`; `curl` of both days printed the bodies J-02-CORRECTED and J-03 of the plan, and the `php -r` sum printed `18 / 3 / 16970` and `4 / 0 / 0`; 16 registrations without the unassigned element, 18 with it; then `replacement.csv` (`18 / 3 / 169.70 -> 18 / 3 / 169.70`, exit 0), `portal.csv` (`line 1, header: ...`, exit 1), `initial.csv` (`18 / 3 / 169.70 -> 18 / 4 / 193.45`, exit 0), `replacement.csv` (`18 / 4 / 193.45 -> 18 / 3 / 169.70`, exit 0). The copy: `cp` of the database file, then `DB_DATABASE=<copy> php artisan northbank:import fixtures/initial.csv` printed `18 / 3 / 169.70 -> 18 / 4 / 193.45` while the original stayed at 18 registrations on 2026-06-02 and unchanged. The port in the handover is 8000 (the default of `php artisan serve`); the run used 8798, because the port is the only difference; step 6 runs the same requests on port 8799.
+Green: `test -f HANDOVER.md` succeeds; 77 lines (limit 90); no word about the pipeline or the time.
+Not run in this form: `tee -a imports.log` (a shell feature, no output of its own) and the `database is locked` text (run only on the plan's prototype; no test here, as the plan says).
+
+Commit: see `git log` ("Step 5: ...").
 
 ## Final check
 
