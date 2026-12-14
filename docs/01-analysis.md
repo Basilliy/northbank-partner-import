@@ -14,7 +14,7 @@ Sources: `docs/06-code-review.md` (verdict FAIL, two blocking defects) and `docs
 | V-13, A-34 | New: limits on the totals of one reporting day, so that no accepted file can make a sum overflow. |
 | V-7, V-9, V-12 | V-7 no longer suggests that a bound on one value is enough. A quoted field with a line break inside is rejected, and the text now says so. |
 | Section 5.5 | New cases L1..L5, O1..O4, C1..C9. The old "accepted at the limits" case was a single row and could not show the defect. |
-| Section 6.2 | New rule for text that comes from the file or from the path and is printed. |
+| Section 6.2 | New rule for text that comes from the file or from the path and is printed. Extended after the third review (`docs/06-code-review-3.md`, remark 5): the three extra escapes in the list of unassigned codes, in `SPEC.md` too. |
 | Section 8 | P-13 extended; new P-17 (console markup and control bytes) and P-18 (a day's sum). |
 | `SPEC.md` | The same three rules and one sentence on printed text; a dated line at the top. |
 
@@ -289,7 +289,7 @@ The names and the choice belong to the planner and the architect. My preference:
 - Option: one failure code for all (1), or a separate code for "file rejected by validation". Code 1 alone is ambiguous: a usage error and a crash also exit 1 (F-19). R-32 asks only for "a failure".
 - Output on success: partner key, file, number of rows, and per reporting day the totals before → after (registrations, first deposits, commission in ZAR), then the unassigned codes with their days. The before → after line is required, not optional: under I-8 it is the only signal of an older file (E6).
 - Output on failure: every problem with line number, column and the offending value, and the sentence that nothing was changed.
-- Outside text is the file argument, a field value, a tracking code and the message of a caught error. It is printed with every byte outside 0x20 to 0x7E, and the backslash, as `\xHH` with two upper-case hex digits, and no line is read as console markup. From my reference of the rule (run H): `NB-A` with a no-break space → `NB-A\xC2\xA0`; `X`, ESC, `[2K<bg=1>Y` → `X\x1B[2K<bg=1>Y`; `A\<fg=zzz>` → `A\x5C<fg=zzz>`; a tab → `\x09`. A run that stored rows exits 0, and a run that exits non-zero has changed nothing: nothing printed after the write may fail.
+- Outside text is the file argument, a field value, a tracking code and the message of a caught error. It is printed with every byte outside 0x20 to 0x7E, and the backslash, as `\xHH` with two upper-case hex digits, and no line is read as console markup. From my reference of the rule (run H): `NB-A` with a no-break space → `NB-A\xC2\xA0`; `X`, ESC, `[2K<bg=1>Y` → `X\x1B[2K<bg=1>Y`; `A\<fg=zzz>` → `A\x5C<fg=zzz>`; a tab → `\x09`. In the list of unassigned codes, and only there, a comma and parentheses inside a code are printed as `\x2C`, `\x28` and `\x29` as well, so that the list can be split again at `, ` and ` (` (added after the second review; `app/Console/Commands/ImportNorthbankReport.php:141-146`). Run of the real command on a scratch copy of the working tree: the code `NB-X (2026-06-02), NB-Y` is listed as `NB-X \x282026-06-02\x29\x2C NB-Y (2026-06-02)`, while the path `dir (x), y/list.csv` and the problem text `"1,0(0)"` keep their comma and parentheses. A run that stored rows exits 0, and a run that exits non-zero has changed nothing: nothing printed after the write may fail.
 - An operational note for whoever documents it: `error()` output goes to stdout (F-19).
 
 ### 6.3 Endpoint: what must not change
