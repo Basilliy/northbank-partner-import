@@ -43,3 +43,7 @@ The specification was reworked after the code review of 14.12 (`docs/06-code-rev
 - Review remark 9: the class diagram now shows the code as it will be after the fixes: `out()`, `replaceDays(array $days)`, `importedLines()`, `format()` in the command; `printable()`, `shown()`, `MAX_COUNT`, `MAX_MINOR` in `NorthbankFile`; the `Log` dependency. The names are those of the planner's attempt-5 prototype.
 - The success sequence and the activity diagram build the O-2 lines before `COMMIT` and write them raw after it; the activity diagram shows exit 255 for a PHP fatal error inside the transaction. The failed-import sequence logs a fixed text instead of `report($e)` and names `cannot rollback - no transaction is active`. ADR-2 now includes the escaping of outside bytes.
 - The class, success-sequence, failed-sequence and activity diagrams were rendered again with `mmdc`; all eight render.
+
+## Entry 5. Aligned after the second code review (architect, 14.12)
+
+Aligned with `docs/06-code-review-2.md` (`VERDICT: PASS`) and plan attempt 6, without a new argument with the candidate: the class diagram and signatures use the code's names (`write`, `successLines`, `show`, `passesLimit`; review-2 remark 5), the failed-import sequence and the activity diagram show O-4 before the log entry and the third line for an unwritable log (G-1), and the unassigned list escapes are named (G-2). All eight diagrams rendered again with `mmdc`.

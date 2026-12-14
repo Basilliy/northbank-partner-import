@@ -50,3 +50,7 @@ The specification was reworked after the code review of 14.12 (`docs/06-code-rev
 - Defect 2 (a day's sum overflows): section 2 gains the day totals rule; weak point 5 now covers only rows from other sources.
 - Remarks 5 and 7: the Tracking ID rule is 1 to 255 bytes with no control byte at either end. Remark 1: the O-2 lines are built inside the transaction. Remark 4: the second overlap message is named.
 - `report($e)` is replaced by a fixed-text `Log::error` with context, as the plan decides. Proposed, not applied, and returned to the planner: put the context values through `printable()` too, because Monolog writes a C1 control character (U+009B) raw (probe p14), and add the file and line of the error.
+
+## Entry 5. Aligned after the second code review (architect, 14.12)
+
+Aligned with `docs/06-code-review-2.md` (`VERDICT: PASS`) and plan attempt 6 (G-1 to G-3), without a new argument with the candidate: the order inside the `catch` with the third line when the log cannot be written (section 5), the extra escapes of `,`, `(`, `)` in the unassigned list (section 1), the untested "lines built inside the transaction" as weak point 8, and the stale sentence on `SPEC.md` removed from Differences (review-2 remark 5).

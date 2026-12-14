@@ -10,6 +10,8 @@
 
 **Changed after the code review (14.12, `docs/06-code-review.md`; plan attempt 5), without a new argument.** Every output line is written raw through one method, and outside text goes through `NorthbankFile::printable()` (review defect 1). The lines of O-2 are built inside the transaction, so an exit other than 0 always means nothing changed. A caught failure is logged as a fixed text with context, not by `report($e)`. `NorthbankFile` also checks day totals (defect 2). `replaceDays` takes the days only. The class diagram now shows the code as it will be after the fixes (review remark 9). The failed-import sequence names a second overlap message.
 
+**Aligned after the second code review (14.12, `docs/06-code-review-2.md`, `VERDICT: PASS`; plan attempt 6), without a new argument.** The class diagram and the signatures use the names of the code (`write`, `successLines`, `show`, `passesLimit`; review-2 remark 5). On a failed write the lines of O-4 come before the log entry, and an unwritable log adds a third line (G-1): the failed-import sequence and the activity diagram show it. Codes in the unassigned list also escape `,`, `(`, `)` (G-2).
+
 ## 1. Shape, and why two classes
 
 | Component | File | Owns | Never does |
@@ -18,9 +20,7 @@
 | `NorthbankFile` | `app/Northbank/NorthbankFile.php` | BOM, line split, line checks, header, field rules, day totals, conversion, mapping NB-A 101 and NB-B 202, the partner key, grouping by day, `printable()` | touch the file system or the database, print |
 | Endpoint (existing) | `routes/web.php` | `GET /reports/partners-summary` | is never changed |
 
-**Is a second class still justified?** Only weakly, and I say so. No test would notice a merge: every behaviour is checked through the command and the endpoint. The requirement it serves is R-32 with I-2: "a malformed file must ... leave the previous report intact", and the whole file is validated before anything is written. `NorthbankFile` takes bytes and has no access to the database, so the command cannot obtain rows before the complete problem list exists; the order "validate everything, then write" is fixed by the structure, not only by T3.1. Second, the partner contract (R-20..R-26: header, date format, mapping, money) sits in one file, and the command keeps only the generic "replace whole days" work. The cost is one file and one call. The size does not decide it: the planner's dense prototype is 69 lines in all (33 for the command, 36 for parsing and formatting, `/tmp/reyo-planner/app`), so a readable single class would be about 180 lines, still readable. The plan fixes the two names ("Names"), and I keep them.
-
-What the smaller task does not need, and is not there: a service layer, value classes for rows, interfaces, a repository, configuration, a migration.
+**Is a second class still justified?** Only weakly, and I say so. No test would notice a merge: every behaviour is checked through the command and the endpoint. The requirement it serves is R-32 with I-2: "a malformed file must ... leave the previous report intact", and the whole file is validated before anything is written. `NorthbankFile` takes bytes and has no access to the database, so the command cannot obtain rows before the complete problem list exists; the order "validate everything, then write" is fixed by the structure, not only by T3.1. Second, the partner contract (R-20..R-26: header, date format, mapping, money) sits in one file, and the command keeps only the generic "replace whole days" work. The cost is one file and one call. The size does not decide it: the planner's dense prototype is 69 lines in all (33 for the command, 36 for parsing and formatting, `/tmp/reyo-planner/app`), so a readable single class would be about 180 lines, still readable. The plan fixes the two names ("Names"), and I keep them. Not there, because the smaller task does not need them: a service layer, value classes for rows, interfaces, a repository, configuration, a migration.
 
 ## 2. Component interaction
 
@@ -69,9 +69,9 @@ classDiagram
         #string signature = northbank:import file
         #string description
         +handle() int
-        -out(string line) void
         -replaceDays(array days) array
-        -importedLines(array days, array before) array
+        -successLines(array days, array before) array
+        -write(string line) void
         -format(array totals) string
     }
     class NorthbankFile {
@@ -79,23 +79,20 @@ classDiagram
         +PARTNER = northbank-za
         +HEADER
         +CAMPAIGNS = NB-A 101, NB-B 202
-        +MAX_COUNT = 2147483647
-        +MAX_MINOR = 999999999999999999
         -QUOTING
         +array problems
         +array days
         +parse(string bytes)$ NorthbankFile
         +printable(string text)$ string
-        -shown(string value)$ string
+        -show(string value)$ string
+        -passesLimit(array sums, string day, int column, int amount, int limit)$ bool
     }
     Command <|-- ImportNorthbankReport
     ImportNorthbankReport ..> NorthbankFile : parses with, printable
     ImportNorthbankReport ..> Log : one entry on a caught failure
 ```
 
-`NorthbankFile` is a value: built once by `parse`, read-only after; `printable()` and `shown()` are pure functions on text. The command extends Laravel's `Command` and keeps no state between runs. The member names are those of the planner's prototype of attempt 5 (`/tmp/reyo-planner/real`, 68 tests), fixed here so that the diagram is the code; the reviewed code (`026fcf9`) still has `replaceDays(array $days, array $rows)`, inline printing and no `printable()` (review remark 9).
-
-Signatures where precision matters (PHP 8.2: constants without types, `readonly` properties):
+`NorthbankFile` is a value: built once by `parse`, read-only after; `printable()` and `show()` are pure functions on text, and `passesLimit()` keeps the running day totals while `parse` reads (limits 2147483647 and 999999999999999999, written as literals). The command extends Laravel's `Command` and keeps no state between runs. The members are those of the code in the repository after attempt 5; G-1 and G-2 change the bodies of `handle()` and `successLines()`, not the members. Signatures where precision matters (PHP 8.2: constants without types, `readonly` properties):
 
 ```php
 // NorthbankFile. $problems: list<string>, the plan's texts, in line order; empty <=> $days is usable.
@@ -104,14 +101,14 @@ Signatures where precision matters (PHP 8.2: constants without types, `readonly`
 private function __construct(public readonly array $problems, public readonly array $days) {}
 public static function parse(string $bytes): self;
 public static function printable(string $text): string;  // rule P: 0x20..0x7E except \ as is, other bytes as \xHH
-private static function shown(string $value): string;     // a value in a problem text: cut at 60 bytes + '...', printable
-// ImportNorthbankReport. Both run inside DB::transaction(fn () => $this->importedLines($days, $this->replaceDays($days))).
+private static function show(string $value): string;      // a value in a problem text: cut at 60 bytes + '...', printable
+// ImportNorthbankReport. Both run inside DB::transaction(): $before = replaceDays($days); return successLines($days, $before).
 private function replaceDays(array $days): array;                 // "before" totals per day
-private function importedLines(array $days, array $before): array; // list<string>, the lines of O-2
-private function out(string $line): void;  // $this->output->writeln($line, OutputInterface::OUTPUT_RAW)
+private function successLines(array $days, array $before): array; // list<string>, the lines of O-2
+private function write(string $line): void;  // $this->output->writeln($line, OutputInterface::OUTPUT_RAW)
 ```
 
-`replaceDays` runs three kinds of statement in this order and nothing between them: grouped reads of `partner_reports` for `partner = 'northbank-za'` and `day IN (...)`, deletes with the same filter, both 100 days per statement, then inserts of 100 rows per statement (spec section 4: no statement binds more than 700 values). `importedLines` then builds every line of O-2, codes through `printable()`. After the commit `handle()` only passes the returned lines to `out()`.
+`replaceDays` runs three kinds of statement in this order and nothing between them: grouped reads of `partner_reports` for `partner = 'northbank-za'` and `day IN (...)`, deletes with the same filter, both 100 days per statement, then inserts of 100 rows per statement (spec section 4: no statement binds more than 700 values). `successLines` then builds every line of O-2, each unassigned code through `printable()` and then with `,` `(` `)` as `\x2C` `\x28` `\x29` (G-2). After the commit `handle()` only passes the returned lines to `write()`.
 
 ## 4. Sequence: a successful import
 
@@ -131,13 +128,13 @@ sequenceDiagram
     CMD->>DB: SELECT day, SUM(...) WHERE partner, day IN (2026-06-02) GROUP BY day
     CMD->>DB: DELETE WHERE partner, day IN (2026-06-02)
     CMD->>DB: INSERT 3 rows
-    CMD->>CMD: importedLines, codes through printable
+    CMD->>CMD: successLines, codes through printable and the list escapes
     CMD->>DB: COMMIT
     CMD-->>OP: out, raw: O-2 "Imported. Rows: 3. Reporting days: 1."
     CMD-->>OP: out, raw: 2026-06-02  18 / 4 / 193.45 -> 18 / 3 / 169.70, exit 0
 ```
 
-Everything between `BEGIN` and `COMMIT` is one step (I-4), the lines are ready before `COMMIT`, and after it nothing is left that can fail except writing bytes: the operator never reads "Imported" for a write that was rolled back, and an exit other than 0 never follows a commit (review defects 1 and 2, remark 1). O-1 (`out`, the argument through `printable`) comes first and is left out. A replay and an older file take exactly this path: a replay prints equal figures on both sides of the arrow, and `initial.csv` after `replacement.csv` prints `18 / 3 / 169.70 -> 18 / 4 / 193.45` and wins (T2.6). The refused-import sequence no longer exists: no import is refused for being older.
+Everything between `BEGIN` and `COMMIT` is one step (I-4), the lines are ready before `COMMIT`, and after it nothing is left that can fail except writing bytes: the operator never reads "Imported" for a write that was rolled back, and an exit other than 0 never follows a commit (review defects 1 and 2, remark 1). O-1 (`write`, the argument through `printable`) comes first and is left out. A replay and an older file take exactly this path: a replay prints equal figures on both sides of the arrow, and `initial.csv` after `replacement.csv` prints `18 / 3 / 169.70 -> 18 / 4 / 193.45` and wins (T2.6). The refused-import sequence no longer exists: no import is refused for being older.
 
 ## 5. Sequence: a failed import
 
@@ -149,6 +146,7 @@ sequenceDiagram
     participant CMD as ImportNorthbankReport
     participant NF as NorthbankFile
     participant DB as SQLite
+    participant LOG as laravel.log
     participant DASH as Dashboard request
     OP->>CMD: northbank:import file
     CMD->>NF: parse(bytes)
@@ -160,21 +158,29 @@ sequenceDiagram
         CMD->>DB: BEGIN, SELECT before totals
         CMD->>DB: DELETE, INSERT
         DB-->>CMD: QueryException (forced write failure, no such table)
-        CMD->>DB: ROLLBACK, then Log error, fixed text and context
-        CMD-->>OP: O-4 "Import failed: " and the message through printable, "Nothing was changed.", exit 1
+        CMD->>DB: ROLLBACK
+        CMD-->>OP: O-4 "Import failed: " and the message through printable, "Nothing was changed."
+        CMD->>LOG: Log error, fixed text and four context keys, in its own try
+        opt the log cannot be written
+            LOG-->>CMD: exception
+            CMD-->>OP: The failure could not be written to the application log.
+        end
+        CMD-->>OP: exit 1
     else valid, a session write takes the lock first
         NF-->>CMD: days, no problems
         CMD->>DB: BEGIN, SELECT before totals (shared lock)
         DASH->>DB: INSERT INTO sessions (takes the write lock, waits to commit)
         CMD->>DB: DELETE
         DB-->>CMD: database is locked
-        CMD->>DB: ROLLBACK, then Log error, fixed text and context
+        CMD->>DB: ROLLBACK
         DB-->>DASH: session row committed
-        CMD-->>OP: O-4 "Import failed: ... database is locked ...", "Nothing was changed.", exit 1
+        CMD-->>OP: O-4 "Import failed: ... database is locked ...", "Nothing was changed."
+        CMD->>LOG: Log error, as in the branch above
+        CMD-->>OP: exit 1
     end
 ```
 
-A malformed file never reaches the database. A failure inside the transaction is the only exception the command catches, and the rollback restores the day (P-8), so `Nothing was changed.` is true in all three branches. The third branch is the same for an overlapping import (spec run p4); the remedy is to run the command again. The reviewer saw a second message in that situation, `cannot rollback - no transaction is active`, for a 1,000,000-row import under ten requests a second: SQLite can roll back by itself on some errors, and Laravel's own rollback then throws (spec section 5); nothing was changed either.
+A malformed file never reaches the database. A failure inside the transaction is the only exception the command catches, and the rollback restores the day (P-8), so `Nothing was changed.` is true in all three branches. The two lines of O-4 are written before the log entry: an unwritable log cannot take them away, and its failure adds one fixed line (plan G-1; second review remark 1). The third branch is the same for an overlapping import (spec run p4); the remedy is to run the command again. The reviewer saw a second message in that situation, `cannot rollback - no transaction is active`, for a 1,000,000-row import under ten requests a second: SQLite can roll back by itself on some errors, and Laravel's own rollback then throws (spec section 5); nothing was changed either.
 
 ## 6. Sequence: the dashboard reads the endpoint
 
@@ -195,9 +201,7 @@ sequenceDiagram
 
 The endpoint reads `partner_reports` only, so what the dashboard shows is exactly the rows the last import left. A request during an import sees the day before the import's commit, never a half-replaced day (spec run p10). The session write is drawn because it is the dashboard's only effect on an import (section 5).
 
-## 7. State: a reporting day in the report
-
-For one partner and one day, as `partner_reports` holds it and the endpoint shows it.
+## 7. State: a reporting day in the report (one partner, one day, as the endpoint shows it)
 
 ```mermaid
 stateDiagram-v2
@@ -232,10 +236,13 @@ flowchart TD
     W --> L[build the O-2 lines: before -> after per day,<br/>unassigned codes through printable]
     L --> CM[COMMIT]
     CM --> X3[write the O-2 lines raw] --> E0([exit 0])
-    S -. database error .-> RB[ROLLBACK, Log::error fixed text and context]
+    S -. database error .-> RB[ROLLBACK]
     W -. "database error, locked, cannot rollback" .-> RB
     L -. error .-> RB
-    RB --> X4[O-4 Import failed, message through printable,<br/>Nothing was changed] --> E1
+    RB --> X4[O-4 Import failed, message through printable,<br/>Nothing was changed]
+    X4 --> LG{Log::error, fixed text and<br/>four context keys: written?}
+    LG -- yes --> E1
+    LG -- "no, it threw" --> X5[The failure could not be written<br/>to the application log.] --> E1
     L -. "PHP fatal error, memory" .-> F([exit 255, SQLite rolls back])
 ```
 
@@ -271,24 +278,20 @@ No RFC: nothing in this document is disputed.
 
 ## 11. Alternatives considered
 
-- **One class: everything in the command.** Meets every test. Rejected only because the separation fixes "validate everything, then write" by structure (section 1); a defensible alternative if the parser turns out small.
-- **`NorthbankFile` also reads the file.** Rejected: the readability check and its message (O-3 "Cannot read the file") are input and output, and a class that touches the file system is harder to reason about as "cannot write".
-- **A service layer** (an importer service, row classes, a repository). Rejected: nothing reuses them; "three hours of work in an existing reporting flow" (R-04, R-14).
-- **A general partner import** (an interface per partner, a registry). Rejected: one partner; the second one shows what is common.
-- **Rows to `partner_reports` through `NorthbankFile`.** Rejected: the parser would gain database access and lose the property of section 1.
+- **One class: everything in the command.** Meets every test. Rejected only because the separation fixes "validate everything, then write" by structure (section 1). **`NorthbankFile` also reads the file, or writes the rows.** Rejected: it would gain the file system or the database and lose that property.
+- **A service layer** (an importer service, row classes, a repository) or **a general partner import** (an interface per partner, a registry). Rejected: nothing reuses them, one partner exists, and the exercise is "three hours of work in an existing reporting flow" (R-04, R-14).
 
 ## 12. Weak points
 
 1. The second class rests on a structural argument, not on a test (section 1).
 2. Rows are arrays with shapes in comments; a wrong key is found only by a test.
 3. An older file silently wins except for its before and after line (ADR-1; `SPEC.md`, question 1).
-4. A year-long file is one transaction: readers are not blocked, but any writer during it, a dashboard request included, makes it fail at its first write (section 5).
-5. A hand edit of rows is invisible until the day is imported again (state `Drifted`); rows from other sources can still overflow a day's sum (spec weak point 5).
-6. The O-2 lines are built while the write lock is held, and the log entry has no stack trace, only the class, message and place of the error (spec section 5).
+4. A year-long file is one transaction: readers are not blocked, but any writer during it, a dashboard request included, can make it fail (section 5).
+5. A hand edit is invisible until the day is imported again (`Drifted`); rows from other sources can overflow a day's sum. The O-2 lines are built under the write lock; the log entry has no stack trace (spec weak points).
 
 ## 13. Differences
 
-None with the plan's decisions. The log entry has the four context keys of plan F-4 (`file`, `exception`, `message`, `at`), stated in spec section 5.
+None with the plan's decisions or the code; the log entry's four context keys are in spec section 5.
 
 ## Rendering
 
