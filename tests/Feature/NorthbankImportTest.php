@@ -233,6 +233,9 @@ class NorthbankImportTest extends TestCase
 
         DB::unprepared("CREATE TRIGGER t_fail BEFORE INSERT ON partner_reports WHEN NEW.code = 'NB-FAIL' BEGIN SELECT RAISE(ABORT, 'forced write failure'); END");
 
+        // The failed import logs an error: keep it out of the real storage/logs/laravel.log.
+        Log::spy();
+
         $file = self::H
             ."02/06/2026,NB-A,99,9,999.99\n"
             ."03/06/2026,NB-A,7,7,7.00\n"
@@ -319,7 +322,7 @@ class NorthbankImportTest extends TestCase
 
         Log::spy();
 
-        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'nb-'.bin2hex(random_bytes(4))." \xC3\x9C.csv";
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'nb-'.bin2hex(random_bytes(4))." (x), \xC3\x9C.csv";
         file_put_contents($path, self::H."02/06/2026,NB-FAIL,1,0,1.00\n");
 
         try {
@@ -330,7 +333,7 @@ class NorthbankImportTest extends TestCase
 
         $out = Artisan::output();
         $this->assertSame(0, preg_match('/[^\x20-\x7E\n]/', $out));
-        $this->assertStringContainsString(' \xC3\x9C.csv', $out);
+        $this->assertStringContainsString(' (x), \xC3\x9C.csv'."\n", $out);
 
         $logged = null;
         Log::shouldHaveReceived('error')->once()->withArgs(function ($text, $context) use (&$logged) {
@@ -339,7 +342,7 @@ class NorthbankImportTest extends TestCase
             return true;
         });
         $this->assertSame(NorthbankFile::printable($path), $logged['file']);
-        $this->assertStringEndsWith(' \xC3\x9C.csv', $logged['file']);
+        $this->assertStringEndsWith(' (x), \xC3\x9C.csv', $logged['file']);
         $this->assertSame(0, preg_match('/[^\x20-\x7E]/', $logged['file']));
         $this->assertCorrectedState();
     }
@@ -351,7 +354,7 @@ class NorthbankImportTest extends TestCase
 
         DB::unprepared("CREATE TRIGGER t_fail BEFORE INSERT ON partner_reports WHEN NEW.code = 'NB-FAIL' BEGIN SELECT RAISE(ABORT, 'forced write failure'); END");
 
-        Log::shouldReceive('error')->once()->andThrow(new \RuntimeException('<info>the log</info> is down'));
+        Log::shouldReceive('error')->once()->andThrow(new \Error('<info>the log</info> is down'));
 
         $this->assertSame(1, $this->importBytes(self::H
             ."02/06/2026,<info>NB-Q</info>,1,0,1.00\n"
