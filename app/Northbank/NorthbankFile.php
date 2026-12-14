@@ -33,6 +33,27 @@ final class NorthbankFile
     }
 
     /**
+     * Adds $amount to the running sum of a day and column (0 Sign Ups, 1 First Depositors, 2 commission without
+     * signs, in minor units). True when the sum passes $limit: it is then closed (false) and later rows add nothing.
+     * Each sum stays at most $limit, and an amount is at most 999999999999999999, so nothing leaves 64 bits.
+     */
+    private static function passesLimit(array &$sums, string $day, int $column, int $amount, int $limit): bool
+    {
+        $sum = $sums[$day][$column] ?? 0;
+        if ($sum === false) {
+            return false;
+        }
+        if ($sum + $amount > $limit) {
+            $sums[$day][$column] = false;
+
+            return true;
+        }
+        $sums[$day][$column] = $sum + $amount;
+
+        return false;
+    }
+
+    /**
      * @param  list<string>  $problems  in line order; empty when $days is usable
      * @param  array<string, list<array>>  $days  'YYYY-MM-DD' ascending => rows in file order, ready for insert()
      */
@@ -48,6 +69,7 @@ final class NorthbankFile
         $problems = [];
         $days = [];
         $seen = [];
+        $sums = [];
         $headerSeen = false;
         $dataLines = 0;
 
@@ -118,18 +140,26 @@ final class NorthbankFile
                 }
             }
 
-            foreach (['Sign Ups' => $registrations, 'First Depositors' => $firstDeposits] as $name => $value) {
+            // Day totals: a valid field of a row with a valid day adds to the running sum of that day and column.
+            // A sum that passes its limit is reported once and closed, so no sum can leave 64 bits.
+            foreach (['Sign Ups' => [$registrations, 0], 'First Depositors' => [$firstDeposits, 1]] as $name => [$value, $column]) {
                 if (! preg_match('/^[0-9]{1,10}\z/', $value) || (int) $value > 2147483647) {
                     $problems[] = "line {$n}, {$name}: not a whole number from 0 to 2147483647: \"".self::show($value).'"';
+                } elseif ($day !== null && self::passesLimit($sums, $day, $column, (int) $value, 2147483647)) {
+                    $problems[] = "line {$n}, {$name}: the total of {$day} exceeds 2147483647";
                 }
             }
 
-            if (! preg_match('/^(-?)([0-9]{1,16})\.([0-9]{2})\z/', $amount, $a)) {
+            if (preg_match('/^(-?)([0-9]{1,16})\.([0-9]{2})\z/', $amount, $a)) {
+                $minor = (int) ($a[2].$a[3]);
+                if ($day !== null && self::passesLimit($sums, $day, 2, $minor, 999999999999999999)) {
+                    $problems[] = "line {$n}, Net Commission (ZAR): the amounts of {$day}, added without their signs, exceed 9999999999999999.99";
+                }
+            } else {
                 $problems[] = "line {$n}, Net Commission (ZAR): not an amount with exactly two decimals: \"".self::show($amount).'"';
             }
 
             if ($problems === []) {
-                $minor = (int) ($a[2].$a[3]);
                 $days[$day][] = [
                     'partner' => self::PARTNER,
                     'day' => $day,

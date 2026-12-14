@@ -531,6 +531,18 @@ class NorthbankImportTest extends TestCase
             'X13 code of 256 bytes' => [$h.$row(code: str_repeat('K', 256)), [self::CODE_TEXT.str_repeat('K', 60).'..."']],
             'X14 code ending in a form feed' => [$h.$row(code: "NB-A\x0C"), [self::CODE_TEXT.'NB-A\x0C"']],
             'X15 code beginning with DEL' => [$h.$row(code: "\x7FNB-A"), [self::CODE_TEXT.'\x7FNB-A"']],
+            'X10 ten large amounts on one day' => [
+                $h.implode('', array_map(fn (int $i) => $row(code: "C{$i}", amount: '9999999999999999.99'), range(1, 10))),
+                ['Malformed file: 1 problem(s)', 'line 3, Net Commission (ZAR): the amounts of 2026-06-02, added without their signs, exceed 9999999999999999.99'],
+            ],
+            'X11 both signs, another day does not count' => [
+                $h.$row(code: 'P', amount: '9999999999999999.99').$row(date: '03/06/2026', code: 'Q', amount: '9999999999999999.99').$row(code: 'N', amount: '-0.01'),
+                ['Malformed file: 1 problem(s)', 'line 4, Net Commission (ZAR): the amounts of 2026-06-02, added'],
+            ],
+            'X12 counts over the limit' => [
+                $h.$row(code: 'A1', signUps: '2147483647').$row(code: 'A2', firstDeposits: '2147483647').$row(code: 'A3', signUps: '0', firstDeposits: '1').$row(code: 'A4', firstDeposits: '1'),
+                ['Malformed file: 2 problem(s)', 'line 3, Sign Ups: the total of 2026-06-02 exceeds 2147483647', 'line 4, First Depositors: the total of 2026-06-02 exceeds 2147483647'],
+            ],
             'M22 day and code twice' => [$h.$b."02/06/2026,NB-A,2,0,2.00\n", ['line 3, Tracking ID: day and code repeat line 2']],
             'M24 file cut inside an amount' => [substr(self::R, 0, -3), ['line 4, Net Commission (ZAR)']],
             'M29 unclosed quote' => [$h.$row(amount: '"1.00'), ['line 2: broken quoting']],
