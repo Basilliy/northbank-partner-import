@@ -41,3 +41,12 @@ The specification was reworked after the critique (`docs/04-critique.md`) and th
 - Critique remark 4 (accepted, fixed): a dashboard request's session write is a second cause of `database is locked` (rerun: probe p12); section 5 names it and states that the "before" read is inside the transaction.
 - Critique remark 8: the status line now says that the line checks and the removal of Pint are an inference of the main session (decision 5), not an explicit answer.
 - Unchanged: sections 1 to 4 and 6 to 10 as agreed, the probe numbers p1 to p9, the patterns. Probes p4 and p5 were rerun without the log tables (read totals, delete, insert) with the same results.
+
+## Entry 4. Rework after the code review (architect, 14.12)
+
+The specification was reworked after the code review of 14.12 (`docs/06-code-review.md`, `VERDICT: FAIL`) and the planner's attempt 5 (`docs/02-plan.md`, tasks F-1 to F-10), without a new argument with the candidate.
+
+- Defect 1 (console markup, control bytes): section 1 gains `NorthbankFile::printable()` and the 60-byte cut; section 5 and the rules require raw writing through one method and forbid `line()`, `info()`, `error()`. Checked on the scratch copy (probe p14): `line('<bg=1>')` throws, raw writing passes ESC, `OutputFormatter::escape()` leaves ESC.
+- Defect 2 (a day's sum overflows): section 2 gains the day totals rule; weak point 5 now covers only rows from other sources.
+- Remarks 5 and 7: the Tracking ID rule is 1 to 255 bytes with no control byte at either end. Remark 1: the O-2 lines are built inside the transaction. Remark 4: the second overlap message is named.
+- `report($e)` is replaced by a fixed-text `Log::error` with context, as the plan decides. Proposed, not applied, and returned to the planner: put the context values through `printable()` too, because Monolog writes a C1 control character (U+009B) raw (probe p14), and add the file and line of the error.

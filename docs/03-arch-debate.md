@@ -35,3 +35,11 @@ The specification was reworked after the critique (`docs/04-critique.md`) and th
 - The second class was reconsidered: it is kept on a structural argument (a parser without database access fixes "validate everything, then write", R-32 and I-2) and because the plan names it; one class is recorded as a defensible alternative that no test would notice.
 - Critique remark 4 (accepted): the failed-import sequence has a branch in which a dashboard request's session write makes the import fail with `database is locked`; the component diagram shows the `sessions` table.
 - Diagrams now: component, class, three sequences (successful import, failed import, dashboard read), one state diagram (a reporting day), activity, ERD (one table, stated as trivial). All eight rendered with `mmdc`.
+
+## Entry 4. Rework after the code review (architect, 14.12)
+
+The specification was reworked after the code review of 14.12 (`docs/06-code-review.md`) and the planner's attempt 5 (`docs/02-plan.md`), without a new argument with the candidate.
+
+- Review remark 9: the class diagram now shows the code as it will be after the fixes: `out()`, `replaceDays(array $days)`, `importedLines()`, `format()` in the command; `printable()`, `shown()`, `MAX_COUNT`, `MAX_MINOR` in `NorthbankFile`; the `Log` dependency. The names are those of the planner's attempt-5 prototype.
+- The success sequence and the activity diagram build the O-2 lines before `COMMIT` and write them raw after it; the activity diagram shows exit 255 for a PHP fatal error inside the transaction. The failed-import sequence logs a fixed text instead of `report($e)` and names `cannot rollback - no transaction is active`. ADR-2 now includes the escaping of outside bytes.
+- The class, success-sequence, failed-sequence and activity diagrams were rendered again with `mmdc`; all eight render.
