@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Northbank\NorthbankFile;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -306,6 +307,40 @@ class NorthbankImportTest extends TestCase
         $this->assertStringContainsString('C\xC2\x9Bq', $context['message']);
         $this->assertSame(0, preg_match('/[^\x20-\x7E]/', $context['file'].$context['message'].$context['at']));
         $this->assertMatchesRegularExpression('/:[0-9]+\z/', $context['at']);
+        $this->assertCorrectedState();
+    }
+
+    /** T2.11: the file name reaches the log through rule P (review 2, remark 4b). */
+    public function test_the_file_name_in_the_log_is_printable(): void
+    {
+        $this->importBoth();
+
+        DB::unprepared("CREATE TRIGGER t_fail BEFORE INSERT ON partner_reports WHEN NEW.code = 'NB-FAIL' BEGIN SELECT RAISE(ABORT, 'forced write failure'); END");
+
+        Log::spy();
+
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'nb-'.bin2hex(random_bytes(4))." \xC3\x9C.csv";
+        file_put_contents($path, self::H."02/06/2026,NB-FAIL,1,0,1.00\n");
+
+        try {
+            $this->assertSame(1, $this->import($path));
+        } finally {
+            unlink($path);
+        }
+
+        $out = Artisan::output();
+        $this->assertSame(0, preg_match('/[^\x20-\x7E\n]/', $out));
+        $this->assertStringContainsString(' \xC3\x9C.csv', $out);
+
+        $logged = null;
+        Log::shouldHaveReceived('error')->once()->withArgs(function ($text, $context) use (&$logged) {
+            $logged = $context;
+
+            return true;
+        });
+        $this->assertSame(NorthbankFile::printable($path), $logged['file']);
+        $this->assertStringEndsWith(' \xC3\x9C.csv', $logged['file']);
+        $this->assertSame(0, preg_match('/[^\x20-\x7E]/', $logged['file']));
         $this->assertCorrectedState();
     }
 

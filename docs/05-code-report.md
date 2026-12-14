@@ -301,4 +301,12 @@ Command: `php artisan test --filter=read_back`
 Red (code of G-1): `Tests: 1 failed (5 assertions)`; `Failed asserting that ... contains "Unassigned tracking codes: NB-X \x282026-06-02\x29\x2C NB-Y (2026-06-02), NB-Z (2026-06-02)"`: the line reads `NB-X (2026-06-02), NB-Y (2026-06-02), NB-Z (2026-06-02)` as the plan says.
 Code: in `successLines()` each code is `strtr(NorthbankFile::printable($code), [',' => '\x2C', '(' => '\x28', ')' => '\x29'])`, only in the list of unassigned codes; `printable()` itself is unchanged (it leaves `,`, `(` and `)` alone, so no other output changes).
 Green: `php artisan test`: `Tests: 72 passed (914 assertions)`.
+Commit: `cf18697` (`Fix G-2: show a comma and parentheses of an unassigned code as \x2C, \x28, \x29`).
+
+### G-3. The file name in the log goes through rule P: test only, done
+
+Test: T2.11 `test_the_file_name_in_the_log_is_printable` (as T2.5 with `Log::spy()`; the file H + `02/06/2026,NB-FAIL,1,0,1.00`, written to the temp directory under a name that ends in a space, the bytes C3 9C and `.csv`; exit 1; no byte outside 0x20 to 0x7E and line feed in the output, which contains ` \xC3\x9C.csv`; the `file` of the log context equals `NorthbankFile::printable(<path>)`, ends in ` \xC3\x9C.csv` and has no byte outside 0x20 to 0x7E; corrected state).
+Command: `php artisan test --filter=file_name_in_the_log`
+Green at once, as the plan says (code unchanged): `Tests: 1 passed (15 assertions)`; the whole suite `Tests: 73 passed (929 assertions)`.
+Red, recorded as the plan asks, with a temporary edit (`'file' => $file` in the `Log::error` context; restored, `git status` shows only the test file): `Tests: 1 failed (7 assertions)`; `Failed asserting that two strings are identical.` `-'/tmp/nb-7aa3be32 \xC3\x9C.csv'` `+'/tmp/nb-7aa3be32 Ü.csv'` at the `file` assertion.
 Commit: see the next task.
