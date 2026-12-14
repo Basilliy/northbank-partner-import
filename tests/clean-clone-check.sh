@@ -7,6 +7,8 @@
 # (the lock is still checked for PHP 8.2.0 and 8.4.0 below). Run once without the argument before submitting.
 # Limit: runs on the one PHP version installed; it shows that the lockfile installs on 8.2 and 8.4,
 # not that the tests pass there.
+# Limit: Linux only. Step 9 starts the server with setsid (util-linux), which macOS does not have, so the script cannot
+# pass there: it ends with "FAIL: php artisan serve did not answer on port 8799". It was never run on macOS.
 # Exit codes: 0 passed; 3 passed except that README.md or HANDOVER.md still has the open time figures; other: failed.
 set -euo pipefail
 umask 077
