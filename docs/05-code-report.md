@@ -383,3 +383,51 @@ State checked: HEAD `caa6304` (the tree of the commit that holds this report dif
 
 - The three escapes in the list of unassigned codes are one `strtr` over the output of `printable()`, not a change of `printable()`. Limit: it works because `printable()` never produces those three bytes; if rule P ever starts to escape them itself, this call is dropped.
 - The third line of O-4 says only that the log failed. Limit: the reason is not shown, since the exception text of a log failure can carry bytes of the file; add it through `printable()` if Operations needs it.
+
+## Run 5: tasks H-1 to H-4
+
+The first line stays `STATUS: DONE`: the four tasks of "Attempt 7" are done. No application code changed. The two time cells of `README.md` are still open and are the orchestrator's, so `tests/clean-clone-check.sh` still ends with exit 3. The ponytail address opened and returned only a summary (full level); I worked by the short form of the instruction, as in run 4.
+
+### Changed files
+
+- `docs/sketch-reporting-bottleneck.md`: lines 23, 25, 29, 55 and 60 replaced by the texts of the plan (H-1). Commit 330f8a7.
+- `README.md`: line 80, last sentence, as the plan gives it (H-2). Commit 251a9d7.
+- `tests/Feature/NorthbankImportTest.php`: T2.5 `Log::spy()` before the failing import; T2.10 the log throws `new \Error(...)`; T2.11 the file name ends in ` (x), ` + bytes C3 9C + `.csv`, the output must contain ` (x), \xC3\x9C.csv` and a line feed, the logged `file` must end in ` (x), \xC3\x9C.csv` (H-3). Commit 3fa776c.
+- `tests/clean-clone-check.sh`: after `php artisan test`, fail if `storage/logs/laravel.log` exists and is not empty (H-4). Commit de5e432.
+- `docs/05-code-report.md`: this section.
+
+### H-1 and H-2: done
+
+Documents only. After H-1 `grep -i "rust\|experience"` on the sketch finds the title, the summary line and line 60 (the paragraph on the Rust worker); line 60 now says only "This paragraph is reasoning only: unlike the ClickHouse cases above, no case from practice is given for it." H-2 read against `README.md:30`: the same three escapes, `\x2C`, `\x28`, `\x29`.
+
+### H-3: done
+
+Red, by temporary edits that were reverted (`git checkout` of the command file; `git status` showed only the test file after):
+- Mutant (a), `catch (\Exception)` in place of `catch (Throwable)` around `Log::error`: `Tests: 1 failed, 69 passed`; failing test `failed write with an unwritable log still reports` (T2.10), `Error`.
+- Mutant (b), the comma and parentheses escape also on the first line (the file name): `Tests: 1 failed, 69 passed`; failing test `the file name in the log is printable` (T2.11); the output showed the file name with `\x2C`.
+- T2.5: the previous version of the test file, run after `rm storage/logs/laravel.log`, ended `Tests: 70 passed` and left a 696-byte `storage/logs/laravel.log`.
+Green, new tests, before and after the mutants: `php artisan test`: `Tests: 73 passed (929 assertions)`, run twice (once before the commit, once more after `rm storage/logs/laravel.log`); the log file was not created.
+`storage/logs/laravel.log` of this working copy held 332,291 bytes from the runs of earlier attempts (the file is git-ignored); I deleted it before the runs of this section so that the check shows what the suite leaves.
+
+### H-4: done
+
+`bash -n` passed. Run: `bash tests/clean-clone-check.sh /home/claude/reyo-partner/app/vendor` (with the argument, so Composer was not run): `Tests: 73 passed (929 assertions)` in the clone, then the six imports, the `tee` form, both endpoint bodies and sums passed, and the output ended `All other checks passed.` / `NOT READY TO SUBMIT: README.md or HANDOVER.md still has 'TO BE FILLED' in it.`, exit 3 (the expected state). The new check itself failing was shown only on its own line, run by hand on a scratch folder with a non-empty `storage/logs/laravel.log`: it printed the `FAIL:` message. I did not run the whole script with a failing suite.
+
+### Final check of run 5
+
+- `rm -f storage/logs/laravel.log; php artisan test` (at the end, after all four commits): `Tests: 73 passed (929 assertions)`. Afterwards `ls -la storage/logs` showed only `.gitignore`: `laravel.log` was absent.
+- Commits: 330f8a7, 251a9d7, 3fa776c, de5e432 (this section is a fifth commit).
+
+### Not checked in run 5
+
+- The clean-clone check without the vendor argument (Composer run) and its exit 0 path; PHP 8.2 and 8.4; other databases and operating systems; `composer audit`.
+- The git history problem of the third review (blocking defect 1): it belongs to the orchestrator and was not touched.
+- No one confirmed the new sentence of line 60 of the sketch with the candidate; it states nothing about the candidate.
+
+### Departures from the plan
+
+- None.
+
+### Simplifications
+
+- None added.
