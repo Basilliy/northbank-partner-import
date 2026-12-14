@@ -274,6 +274,31 @@ class NorthbankImportTest extends TestCase
         $this->assertLegacy();
     }
 
+    /** T2.8: more days than one chunk of 100 days (review remark 2). Like T2.7, green on arrival. */
+    public function test_more_days_than_one_chunk(): void
+    {
+        $start = new \DateTimeImmutable('2027-01-01', new \DateTimeZone('UTC'));
+        $file = function (string $signUps, string $amount) use ($start): string {
+            $rows = '';
+            for ($i = 0; $i < 150; $i++) {
+                $rows .= $start->modify("+{$i} days")->format('d/m/Y').",NB-A,{$signUps},0,{$amount}\n";
+            }
+
+            return self::H.$rows;
+        };
+
+        $this->assertSame(0, $this->importBytes($file('1', '0.01')));
+        $this->assertSame(0, $this->importBytes($file('2', '0.02')));
+
+        $out = Artisan::output();
+        $this->assertStringContainsString('Imported. Rows: 150. Reporting days: 150.', $out);
+        foreach (['2027-01-01', '2027-04-10', '2027-04-11', '2027-05-30'] as $day) {
+            $this->assertStringContainsString("{$day}  1 / 0 / 0.01 -> 2 / 0 / 0.02", $out);
+            $this->assertDay($day, [[101, 2, 0, 2]]);
+        }
+        $this->assertLegacy();
+    }
+
     public function test_malformed_file_fails_and_leaves_the_report_intact(): void
     {
         $this->importBoth();

@@ -138,3 +138,15 @@ State checked: the tree of commit 01bb5a1 (the later report commits change only 
 - `ImportNorthbankReport::handle` has no handler outside the transaction: an error in `NorthbankFile` itself would be uncaught (exit 1 with a trace). The after totals and the unassigned list are computed in PHP from the file's rows, not read back from the database; they are what the file wrote. Limit: valid while the transaction either writes all rows or fails.
 - `tests/clean-clone-check.sh` with a `vendor/` argument does not run Composer, so it cannot see a broken lockfile (only the dry-run lock check for 8.2.0 and 8.4.0 stays). Replace by always running without the argument when the Composer network is available; one run without the argument is required before the submission (done once, see the final check).
 - The script leaves its temporary directory (path printed) for inspection and does not clean it. Limit: disk use of a few hundred megabytes per run with Composer; delete the directory by hand.
+
+## Fixes after the code review
+
+Run 3. The reviewer's verdict (`docs/06-code-review.md`) was `VERDICT: FAIL` with two blocking defects. The work list is the section "Attempt 5: fixes after the code review" of `docs/02-plan.md`, tasks F-1 to F-10. The two blocking defects are answered after the last task, in "Answer to the two blocking defects".
+
+### F-1. T2.8, more days than one chunk: done
+
+No natural red: the test is green on arrival, as the plan says (like T2.7). Its red was recorded with a temporary mutant, restored afterwards.
+Command: `php artisan test`
+Mutant: in `replaceDays`, `$chunks = array_slice(array_chunk(array_keys($days), 100), 0, 1)` (only the first chunk of days is read and deleted). Red: `Tests: 1 failed, 53 passed (687 assertions)`; only `more days than one chunk` fails, `Failed asserting that 1 is identical to 0.` at the second import (the command caught the unique key violation and exited 1). The mutant was removed; `git diff` shows no change to the command.
+Green: `Tests: 57 passed (706 assertions)`.
+Pint is no longer installed: style as spec section 9 (Laravel preset by hand: single quotes, ordered imports, short array syntax).
