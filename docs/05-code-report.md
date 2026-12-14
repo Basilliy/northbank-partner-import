@@ -1,6 +1,6 @@
-STATUS: PARTIAL
+STATUS: DONE
 
-Next step: none for the code; the sketch (step 7) is written after the stage 6 review. Steps 1 to 6 are done. Step 7 (the sketch) is left for after the stage 6 review.
+Steps 1 to 6 and the final check are done. Not part of this run: step 7 (the sketch, written after the stage 6 review, with its link in `README.md`), and the two time cells of `README.md`, which the orchestrator fills; until then `tests/clean-clone-check.sh` ends with exit 3. Step 7 (the sketch) is left for after the stage 6 review.
 
 ## Changed files
 
@@ -84,7 +84,7 @@ Commit: see `git log` ("Step 5: ...").
 ### Step 6. The clean-clone check: done
 
 Command: `bash tests/clean-clone-check.sh /home/claude/reyo-partner/app/vendor` (the vendor argument; Composer was not run in these intermediate runs, the script prints that).
-Red: the script written with items 1 to 6, 8 and the later items, and in item 7 only `touch database/database.sqlite`, `php artisan migrate`, `php artisan test`, without `cp .env.example .env` and `php artisan key:generate`: exit 1 in 21 s. The failure comes earlier than the plan says: with no `.env` the application runs as production, so `php artisan migrate` stops with `APPLICATION IN PRODUCTION.` and `Command cancelled.`, before `php artisan test` is reached. Run by hand in that clone, `php artisan test` then fails: `Tests\Feature\ExampleTest` and every `NorthbankImportTest` test are red (I did not print the exception name `MissingAppKeyException`; the plan's name for the cause is not confirmed by this output).
+Red: the script written with items 1 to 6, 8 and the later items, and in item 7 only `touch database/database.sqlite`, `php artisan migrate`, `php artisan test`, without `cp .env.example .env` and `php artisan key:generate`: exit 1 in 21 s. The failure comes earlier than the plan says: with no `.env` the application runs as production, so `php artisan migrate` stops with `APPLICATION IN PRODUCTION.` and `Command cancelled.`, before `php artisan test` is reached. Run by hand in that clone, `php artisan test` fails: `Tests\Feature\ExampleTest` and every `NorthbankImportTest` test are red; with `APP_KEY=` set empty in the repository the exception is `MissingAppKeyException` (`No application encryption key has been specified.`), as the plan says.
 Green: with the two lines added, same command: exit 3 in 23 s, output: the status line `?? tests/clean-clone-check.sh`; `composer.lock installs on PHP 8.2.0 (dry run)` and `8.4.0`; `Tests: 56 passed (689 assertions)` inside the clone `Північ банк clone` with CRLF line endings; the six imports with the expected exit codes and substrings; `the endpoint bodies and the sums equal the portal`; `All other checks passed.` and `NOT READY TO SUBMIT: README.md or HANDOVER.md still has 'TO BE FILLED' in it.` The exit 3 is the expected state while the orchestrator has not filled the time cells.
 Exit 0 path: the repository copied to a scratch directory (without `vendor/`), the README cells replaced there by a dummy text, the copy's script run with the vendor argument: exit 0, `CLEAN CLONE CHECK PASSED in <dir>`. The repository itself was not changed for this.
 After each run no `php artisan serve` process was left.
@@ -95,20 +95,46 @@ Commit: see `git log` ("Step 6: ...").
 
 ## Final check
 
-Not run yet (after the last step).
+State checked: the tree of commit 01bb5a1 (the later report commits change only `docs/05-code-report.md`); PHP 8.3.6, SQLite, Linux.
+
+**All tests.** `php artisan test`: `Tests: 56 passed (689 assertions)` (3 starter tests, 53 of `NorthbankImportTest`). Also inside the clean clone, below.
+
+**Comparison with the portal.** (1) The test `test_daily_totals_match_portal` (T2.2): `php artisan test --filter=test_daily_totals_match_portal`: `Tests: 1 passed (16 assertions)`; it reads `fixtures/portal.csv` and sums the endpoint bodies. (2) On the loaded database through HTTP, in the clean-clone check (item 9) and by hand in step 5: `2026-06-02` `18 / 3 / 16970`, `2026-06-03` `4 / 0 / 0`, equal to the portal rows `18,3,169.70` and `4,0,0.00`; the bodies equal, byte for byte, the J-02-CORRECTED and J-03 of the plan.
+
+**Clean-clone check, with Composer.** `bash tests/clean-clone-check.sh` (no argument), 9 min 35 s, exit 3. Composer installed from the lockfile in the clone `.../Північ банк clone` (CRLF checkout): `Package operations: 111 installs, 0 updates, 0 removals`; every download from the GitHub archive failed (`Could not authenticate against github.com`) and Composer fell back to git clones, as the environment notes say; then `composer.lock installs on PHP 8.2.0 (dry run)` and `8.4.0`; `Tests: 56 passed (689 assertions)`; the six imports with the exit codes and substrings of the plan; `the endpoint bodies and the sums equal the portal`; `All other checks passed.`; `NOT READY TO SUBMIT: README.md or HANDOVER.md still has 'TO BE FILLED' in it.` The only refused connection reported by the proxy was `packagist.org:443` (HTTP 403); the install did not need it. The same script with a copied `vendor/` (step 6, twice) gave the same result in 23 s, and exit 0 `CLEAN CLONE CHECK PASSED` on a copy with the README cells filled. So: this one run installed from the lockfile in a clean clone; the runs of steps 1 to 5 did not use a clean clone at all (they used this repository's `vendor/`), and the step 6 runs and the exit 0 run copied `vendor/`.
+
+**Acceptance checks of `SPEC.md`** (feature tests that read the endpoint; each also asserts J-LEGACY):
+
+| Check | Command | Output |
+|---|---|---|
+| 1. `legacy` test and `routes/web.php` unchanged | `php artisan test --filter=PartnerSummaryTest`; `git diff --exit-code 516f1ad -- routes/web.php tests/Feature/PartnerSummaryTest.php database/migrations/2026_01_01_000000_create_partner_reports.php fixtures` | `Tests: 1 passed (2 assertions)`; diff exit 0, no output (also passed inside the clean-clone check) |
+| 2. First delivery | `--filter=test_first_delivery` | `1 passed (13 assertions)` |
+| 3. Correction | `--filter=test_correction` | `1 passed (10 assertions)` |
+| 4. Portal | `--filter=test_daily_totals_match_portal` | `1 passed (16 assertions)` |
+| 5. Replay | `--filter='test_replay\|test_a_replay'` | `2 passed (37 assertions)` |
+| 6. Failed import | `--filter=test_malformed_file_fails` | `1 passed (20 assertions)` |
 
 ## What was not checked and why
 
-- PHP 8.2 and 8.4: only 8.3.6 is installed; the code follows the plan's rules for 8.2 (no typed constants, `str_getcsv` with four arguments).
+- PHP 8.2 and 8.4: only 8.3.6 is installed; the code follows the plan's rules for 8.2 (no typed constants, `str_getcsv` with four arguments). The lockfile was only checked with `composer install --dry-run` as 8.2.0 and 8.4.0 (platform override); the tests did not run there.
+- Rendering of `README.md` and `HANDOVER.md` on GitHub: not checked.
+- The `database is locked` messages of `HANDOVER.md` section 5: shown only by the plan's prototype, not by a run here.
+- The clean-clone check on Windows itself: only a Linux clone with CRLF line endings; the candidate's own machine is untested.
+- The handover's port 8000 (the default of `php artisan serve`): the runs used 8798 and 8799.
 - Other databases and operating systems: only SQLite on Linux.
 - The ponytail skill address returned only a paraphrase (a stored copy, not the full text); I worked by level `full` from that paraphrase and the short form in the instruction.
 
 ## Departures from the plan and the specifications
 
-None so far.
+- Step 6, red: the plan names `php artisan test` failing with `MissingAppKeyException` as the first failure of the script without `cp .env.example .env` and `key:generate`. In the script the earlier `php artisan migrate` fails first (no `.env` means production, so it stops at `APPLICATION IN PRODUCTION.`). The same two missing lines are the cause; the red was recorded as seen.
+- Step 6: the script prints `All other checks passed.` before `NOT READY TO SUBMIT`; the plan names only the second line.
+- `.gitattributes` still lists the three deleted paths as `export-ignore`. Not in the plan; left as it is.
+- Contradictions between documents: none found that changed the code.
 
 ## Simplifications
 
 - `NorthbankFile::parse` reads the whole file in memory (plan I-2). Limit: a file of hundreds of megabytes; replace by reading in pieces only if such files appear.
 - Dates, codes and numbers are checked with one pattern each on the text, no library. Limit: partner formats that need quoted multi-line fields; replace with a CSV library if more partners or such files appear (spec section 1).
 - `ImportNorthbankReport::handle` has no handler outside the transaction: an error in `NorthbankFile` itself would be uncaught (exit 1 with a trace). The after totals and the unassigned list are computed in PHP from the file's rows, not read back from the database; they are what the file wrote. Limit: valid while the transaction either writes all rows or fails.
+- `tests/clean-clone-check.sh` with a `vendor/` argument does not run Composer, so it cannot see a broken lockfile (only the dry-run lock check for 8.2.0 and 8.4.0 stays). Replace by always running without the argument when the Composer network is available; one run without the argument is required before the submission (done once, see the final check).
+- The script leaves its temporary directory (path printed) for inspection and does not clean it. Limit: disk use of a few hundred megabytes per run with Composer; delete the directory by hand.
