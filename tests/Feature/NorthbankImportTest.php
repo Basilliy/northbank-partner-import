@@ -20,6 +20,9 @@ class NorthbankImportTest extends TestCase
     private const B = "02/06/2026,NB-A,1,0,1.00\n";
 
     // The three rows of fixtures/replacement.csv, written out so that no variant is built from fixture bytes.
+    // The text of a Tracking ID problem up to the quoted value.
+    private const CODE_TEXT = 'line 2, Tracking ID: empty, longer than 255 bytes, or with a space or an ASCII control character at either end: "';
+
     private const R = self::H."02/06/2026,NB-A,11,2,120.45\n02/06/2026,NB-B,5,1,50.00\n02/06/2026,NB-X,2,0,-0.75\n";
 
     protected function setUp(): void
@@ -431,6 +434,33 @@ class NorthbankImportTest extends TestCase
         $this->assertCorrectedState();
     }
 
+    /** T3.5: day totals at the limit are accepted and can be replaced; a code of 255 bytes is accepted. */
+    public function test_day_totals_at_the_limit_are_accepted_and_can_be_replaced(): void
+    {
+        $long = str_repeat('K', 255);
+
+        $this->assertSame(0, $this->importBytes(self::H
+            ."02/06/2026,A,2147483646,0,9999999999999999.98\n"
+            ."02/06/2026,NB-A,1,2147483647,-0.01\n"
+            ."03/06/2026,C,2147483647,2147483647,-9999999999999999.99\n"
+            ."03/06/2026,{$long},0,0,0.00\n"));
+
+        $this->assertDay('2026-06-02', [[null, 2147483646, 0, 999999999999999998], [101, 1, 2147483647, -1]]);
+        $this->assertDay('2026-06-03', [[null, 2147483647, 2147483647, -999999999999999999]]);
+        $out = Artisan::output();
+        $this->assertStringContainsString('2026-06-02  0 / 0 / 0.00 -> 2147483647 / 2147483647 / 9999999999999999.97', $out);
+        $this->assertStringContainsString('2026-06-03  0 / 0 / 0.00 -> 2147483647 / 2147483647 / -9999999999999999.99', $out);
+        $this->assertStringContainsString("Unassigned tracking codes: A (2026-06-02), C (2026-06-03), {$long} (2026-06-03)", $out);
+
+        $this->assertSame(0, $this->importBytes(self::H.self::B."03/06/2026,NB-A,4,0,0.00\n"));
+        $out = Artisan::output();
+        $this->assertStringContainsString('2026-06-02  2147483647 / 2147483647 / 9999999999999999.97 -> 1 / 0 / 1.00', $out);
+        $this->assertStringContainsString('2026-06-03  2147483647 / 2147483647 / -9999999999999999.99 -> 4 / 0 / 0.00', $out);
+        $this->assertDay('2026-06-02', [[101, 1, 0, 100]]);
+        $this->assertDay('2026-06-03', [[101, 4, 0, 0]]);
+        $this->assertLegacy();
+    }
+
     public function test_malformed_file_fails_and_leaves_the_report_intact(): void
     {
         $this->importBoth();
@@ -498,6 +528,9 @@ class NorthbankImportTest extends TestCase
             'M21 code empty' => [$h.$row(code: ''), ['line 2, Tracking ID']],
             'M27 code with a leading space' => [$h.$row(code: ' NB-A'), ['line 2, Tracking ID']],
             'M28 code with a trailing tab' => [$h.$row(code: "NB-A\t"), ['line 2, Tracking ID']],
+            'X13 code of 256 bytes' => [$h.$row(code: str_repeat('K', 256)), [self::CODE_TEXT.str_repeat('K', 60).'..."']],
+            'X14 code ending in a form feed' => [$h.$row(code: "NB-A\x0C"), [self::CODE_TEXT.'NB-A\x0C"']],
+            'X15 code beginning with DEL' => [$h.$row(code: "\x7FNB-A"), [self::CODE_TEXT.'\x7FNB-A"']],
             'M22 day and code twice' => [$h.$b."02/06/2026,NB-A,2,0,2.00\n", ['line 3, Tracking ID: day and code repeat line 2']],
             'M24 file cut inside an amount' => [substr(self::R, 0, -3), ['line 4, Net Commission (ZAR)']],
             'M29 unclosed quote' => [$h.$row(amount: '"1.00'), ['line 2: broken quoting']],

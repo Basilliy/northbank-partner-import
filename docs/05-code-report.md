@@ -184,3 +184,11 @@ By hand (the review's remark 1; a year of 365 days with 400 unassigned codes, 14
 - code of F-4 (before this task): fatal error `Allowed memory size ... exhausted` after the commit, exit 255, 146000 rows stored (the reviewed behaviour);
 - code of F-5: the same fatal error, exit 255, 0 rows stored;
 - code of F-5 with `memory_limit=256M`: `Imported. Rows: 146000. Reporting days: 365.`, exit 0, 146000 rows.
+
+### F-6. Tracking ID: 255 bytes, no space or ASCII control character at an end: done
+
+Tests: X13 (a code of 256 letters `K`), X14 (`NB-A` and a form feed), X15 (DEL and `NB-A`) added to the data provider of `test_malformed_variants`, each with the whole new text of the problem up to and including the quoted value (X13: 60 letters `K` and `..."`; X14 `NB-A\x0C"`; X15 `\x7FNB-A"`); T3.5 `test_day_totals_at_the_limit_are_accepted_and_can_be_replaced` (it holds the code of 255 bytes and also the day totals at their limits, so it serves F-7 as well).
+Command: `php artisan test`
+Red (code of F-5): `Tests: 3 failed, 63 passed (812 assertions)`: X13, X14, X15 each `Failed asserting that 0 is identical to 1.` (the file is accepted and stored). T3.5 is green at once, as the plan says: it pins that the limits themselves are not refused. It was not broken to see it fail.
+Code: in `NorthbankFile::parse` the code is a problem when it is empty, longer than 255 bytes, or begins or ends with a byte from 0x00 to 0x20 or 0x7F; the text is `line <n>, Tracking ID: empty, longer than 255 bytes, or with a space or an ASCII control character at either end: "<v>"`.
+Green: `Tests: 66 passed (839 assertions)`.

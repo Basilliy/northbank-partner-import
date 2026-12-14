@@ -106,8 +106,9 @@ final class NorthbankFile
                 $problems[] = "line {$n}, Report Date: not a real DD/MM/YYYY day: \"".self::show($date).'"';
             }
 
-            if ($code === '' || preg_match('/\A[ \t\x00\x0B]|[ \t\x00\x0B]\z/', $code)) {
-                $problems[] = "line {$n}, Tracking ID: empty or with white space at either end: \"".self::show($code).'"';
+            // 255 bytes is the size of the column on other databases; bytes 0x00 to 0x20 and 0x7F are the space and the ASCII controls.
+            if ($code === '' || strlen($code) > 255 || preg_match('/\A[\x00-\x20\x7F]|[\x00-\x20\x7F]\z/', $code)) {
+                $problems[] = "line {$n}, Tracking ID: empty, longer than 255 bytes, or with a space or an ASCII control character at either end: \"".self::show($code).'"';
             } elseif ($day !== null) {
                 // Pairs are kept as "$day|$code" strings, not as keys of $days, so a numeric code stays a string.
                 if (isset($seen["{$day}|{$code}"])) {
