@@ -19,10 +19,25 @@ final class ImportNorthbankReport extends Command
 
         $this->line("Northbank ZA (northbank-za): {$file}");
 
-        // Simplification: a missing file or a bad value still ends in an uncaught error. Replaced by O-3 in step 3.
-        $parsed = NorthbankFile::parse(file_get_contents($file));
-        $days = $parsed->days;
+        // is_file first: under Artisan a read of a missing path or a directory throws instead of returning false.
+        $bytes = is_file($file) && is_readable($file) ? file_get_contents($file) : false;
+        if ($bytes === false) {
+            $this->line('Cannot read the file. Nothing was changed.');
 
+            return 1;
+        }
+
+        $parsed = NorthbankFile::parse($bytes);
+        if ($parsed->problems !== []) {
+            $this->line(sprintf('Malformed file: %d problem(s). Nothing was changed.', count($parsed->problems)));
+            foreach ($parsed->problems as $problem) {
+                $this->line("  {$problem}");
+            }
+
+            return 1;
+        }
+
+        $days = $parsed->days;
         $rows = array_merge(...array_values($days));
 
         try {

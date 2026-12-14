@@ -1,12 +1,12 @@
 STATUS: PARTIAL
 
-Next step: Step 3 (malformed file). Steps 4 to 7 change no PHP file; step 7 (the sketch) is left for after the stage 6 review.
+Next step: Step 4 (README; `composer remove --dev laravel/pint`, deletion of `.github/`, `CHANGELOG.md`, `.styleci.yml`). Steps 1 to 3, all the PHP, are done. Step 7 (the sketch) is left for after the stage 6 review.
 
 ## Changed files
 
-- `app/Console/Commands/ImportNorthbankReport.php`: command `northbank:import {file}`; reads the file, prints O-1 and O-2, exit 0 (step 1); one transaction with the grouped read of the before totals, the delete and the insert in chunks of 100, O-4 and exit 1 on a database error (step 2).
-- `app/Northbank/NorthbankFile.php`: bytes to rows by day (conversion and mapping, constants `PARTNER`, `HEADER`, `CAMPAIGNS`) (step 1).
-- `tests/Feature/NorthbankImportTest.php`: T1.1 (`test_first_delivery_reaches_the_dashboard`), T1.2 (`test_own_data_amounts_codes_and_limits`); step 2: T2.1 `test_correction_replaces_whole_days`, T2.2 `test_daily_totals_match_portal`, T2.3 `test_replay_gives_the_same_state`, T2.4 `test_a_replay_writes_the_days_again`, T2.5 `test_failed_write_changes_nothing`, T2.6 `test_an_older_file_wins_and_the_output_shows_it`, T2.7 `test_more_rows_than_one_chunk`; helpers `import`, `importBytes`, `importBoth`, `assertDay`, `assertLegacy`, `assertCorrectedState`, `assertInitialState`.
+- `app/Console/Commands/ImportNorthbankReport.php`: command `northbank:import {file}`; reads the file, prints O-1 and O-2, exit 0 (step 1); one transaction with the grouped read of the before totals, the delete and the insert in chunks of 100, O-4 and exit 1 on a database error (step 2); `Cannot read the file` and the O-3 problem list, exit 1 (step 3).
+- `app/Northbank/NorthbankFile.php`: bytes to rows by day, or to the list of problems: conversion and mapping, constants `PARTNER`, `HEADER`, `CAMPAIGNS` (step 1); reading rules (a)-(f) and the field rules (step 3).
+- `tests/Feature/NorthbankImportTest.php`: T1.1 (`test_first_delivery_reaches_the_dashboard`), T1.2 (`test_own_data_amounts_codes_and_limits`); step 2: T2.1 `test_correction_replaces_whole_days`, T2.2 `test_daily_totals_match_portal`, T2.3 `test_replay_gives_the_same_state`, T2.4 `test_a_replay_writes_the_days_again`, T2.5 `test_failed_write_changes_nothing`, T2.6 `test_an_older_file_wins_and_the_output_shows_it`, T2.7 `test_more_rows_than_one_chunk`; step 3: T3.1 `test_malformed_file_fails_and_leaves_the_report_intact`, M01 and X9 `test_unreadable_path_fails_and_leaves_the_report_intact`, T3.2 `test_malformed_variants` (35 cases of the table, data provider `malformedFiles`), T3.3 `test_accepted_variants` (6 cases, data provider `acceptedFiles`); helpers `import`, `importBytes`, `importBoth`, `assertDay`, `assertLegacy`, `assertCorrectedState`, `assertInitialState`.
 - `docs/05-code-report.md`: this report.
 
 ## Steps
@@ -43,6 +43,20 @@ By hand, four imports on a scratch database (`initial`, `replacement`, `initial`
 
 Commit: see `git log` ("Step 2: ...").
 
+### Step 3. A malformed file fails and leaves the report intact: done
+
+Command: `php artisan test`
+
+Red 1 (code of step 2, tests T3.1, M01/X9, T3.2, T3.3 added): `Tests: 38 failed, 15 passed`. T3.1 fails with `Failed asserting that 0 is identical to 1.`, as the plan states. T3.3 (6 cases) is green at once with the code of step 2: it pins what must stay accepted once validation exists; it is not a test of new behaviour.
+Red 2 (validation and rules (a) to (c), (e), (f) written, rule (d) not yet): `Tests: 7 failed, 46 passed`. M29, M30, M31, M33 and M32 fail with `Failed asserting that 0 is identical to 1.` (the file is stored); X8 and M34 fail on their substring (they already exit 1 but with `line 1, header`), as the plan states.
+Green (rule (d) added): `php artisan test`: `Tests: 56 passed (689 assertions)`.
+Pint: the first `--test` run reported `fully_qualified_strict_types` and `ordered_imports` in the test file (the `#[\PHPUnit\...\DataProvider]` attribute); `vendor/bin/pint <the three files>` fixed it; `--test` then passed; tests green again.
+By hand: `php artisan northbank:import fixtures/portal.csv; echo $?` printed `line 1, header: expected "Report Date,Tracking ID,Sign Ups,First Depositors,Net Commission (ZAR)"` and `1`.
+
+The table of the plan has 38 cases; the suite has M01 and X9 in one test and the other 35 rows in the provider; M23 is T3.1.
+
+Commit: see `git log` ("Step 3: ...").
+
 ## Final check
 
 Not run yet (after the last step).
@@ -59,5 +73,6 @@ None so far.
 
 ## Simplifications
 
-- `NorthbankFile::parse` treats the first line as the header and checks nothing; a well-formed file is assumed. Limit: any bad file stores wrong values or ends in an uncaught error. Replace in step 3 with the reading rules and field rules (that step is the replacement).
-- `ImportNorthbankReport::handle` still ends in an uncaught error for a missing file or an unreadable value (O-3 comes in step 3). The after totals and the unassigned list are computed in PHP from the file's rows, not read back from the database; they are what the file wrote. Limit: valid while the transaction either writes all rows or fails.
+- `NorthbankFile::parse` reads the whole file in memory (plan I-2). Limit: a file of hundreds of megabytes; replace by reading in pieces only if such files appear.
+- Dates, codes and numbers are checked with one pattern each on the text, no library. Limit: partner formats that need quoted multi-line fields; replace with a CSV library if more partners or such files appear (spec section 1).
+- `ImportNorthbankReport::handle` has no handler outside the transaction: an error in `NorthbankFile` itself would be uncaught (exit 1 with a trace). The after totals and the unassigned list are computed in PHP from the file's rows, not read back from the database; they are what the file wrote. Limit: valid while the transaction either writes all rows or fails.

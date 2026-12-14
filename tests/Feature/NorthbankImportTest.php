@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class NorthbankImportTest extends TestCase
@@ -12,6 +13,8 @@ class NorthbankImportTest extends TestCase
     use RefreshDatabase;
 
     private const H = "Report Date,Tracking ID,Sign Ups,First Depositors,Net Commission (ZAR)\n";
+
+    private const B = "02/06/2026,NB-A,1,0,1.00\n";
 
     // The three rows of fixtures/replacement.csv, written out so that no variant is built from fixture bytes.
     private const R = self::H."02/06/2026,NB-A,11,2,120.45\n02/06/2026,NB-B,5,1,50.00\n02/06/2026,NB-X,2,0,-0.75\n";
@@ -269,5 +272,131 @@ class NorthbankImportTest extends TestCase
         $this->assertDay('2026-08-01', [[null, 250, 0, 250]]);
         $this->assertStringContainsString('2026-08-01  0 / 0 / 0.00 -> 250 / 0 / 2.50', Artisan::output());
         $this->assertLegacy();
+    }
+
+    public function test_malformed_file_fails_and_leaves_the_report_intact(): void
+    {
+        $this->importBoth();
+
+        $broken = self::H
+            ."02/06/2026,NB-A,99,9,999.99\n"
+            ."03/06/2026,NB-A,7,7,7.00\n"
+            ."03/06/2026,NB-B,1,0,12.3\n";
+
+        $this->assertSame(1, $this->importBytes($broken));
+        $out = Artisan::output();
+        $this->assertStringContainsString('Malformed file: 1 problem(s). Nothing was changed.', $out);
+        $this->assertStringContainsString('line 4, Net Commission (ZAR): not an amount with exactly two decimals: "12.3"', $out);
+        $this->assertCorrectedState();
+
+        $this->assertSame(0, $this->importBytes(self::H."04/06/2026,NB-A,1,0,1.00\n"));
+        $this->assertDay('2026-06-04', [[101, 1, 0, 100]]);
+        $this->assertCorrectedState();
+    }
+
+    /** M01 and X9: a path that does not exist, the path of a directory. */
+    public function test_unreadable_path_fails_and_leaves_the_report_intact(): void
+    {
+        $this->importBoth();
+
+        foreach ([sys_get_temp_dir().'/nb-no-such-file-'.uniqid(), sys_get_temp_dir()] as $path) {
+            $this->assertSame(1, $this->import($path));
+            $out = Artisan::output();
+            $this->assertStringContainsString('Cannot read the file', $out);
+            $this->assertStringContainsString('Nothing was changed.', $out);
+            $this->assertCorrectedState();
+        }
+    }
+
+    /** @return array<string, array{0: string, 1: list<string>}> bytes, substrings of the output */
+    public static function malformedFiles(): array
+    {
+        $h = self::H;
+        $b = self::B;
+        $row = fn (string $date = '02/06/2026', string $code = 'NB-A', string $signUps = '1', string $firstDeposits = '0', string $amount = '1.00') => "{$date},{$code},{$signUps},{$firstDeposits},{$amount}\n";
+        $cases = [
+            'M02 zero bytes' => ['', ['the file is empty']],
+            'M03 header alone' => [$h, ['the file has no data rows']],
+            'M04 header renamed' => [str_replace('Report Date', 'Date', $h).$b, ['line 1, header']],
+            'M05 header names swapped' => ["Tracking ID,Report Date,Sign Ups,First Depositors,Net Commission (ZAR)\n".$b, ['line 1, header']],
+            'M06 no header' => [$b, ['line 1, header']],
+            'M07 four fields' => [$h."02/06/2026,NB-A,1,0\n", ['line 2: expected 5 fields, got 4']],
+            'M08 six fields' => [$h."02/06/2026,NB-A,1,0,1.00,x\n", ['line 2: expected 5 fields, got 6']],
+            'M09 31/02/2026' => [$h.$row(date: '31/02/2026'), ['line 2, Report Date']],
+            'M10 ISO date' => [$h.$row(date: '2026-06-02'), ['line 2, Report Date']],
+            'M11 2/6/2026' => [$h.$row(date: '2/6/2026'), ['line 2, Report Date']],
+            'M12 Sign Ups -1' => [$h.$row(signUps: '-1'), ['line 2, Sign Ups']],
+            'M13 Sign Ups 3.0' => [$h.$row(signUps: '3.0'), ['line 2, Sign Ups']],
+            'M15 Sign Ups 11 digits' => [$h.$row(signUps: '99999999999'), ['line 2, Sign Ups']],
+            'M25 Sign Ups 2147483648' => [$h.$row(signUps: '2147483648'), ['line 2, Sign Ups']],
+            'M14 First Depositors empty' => [$h.$row(firstDeposits: ''), ['line 2, First Depositors']],
+            'M16 amount 12.3' => [$h.$row(amount: '12.3'), ['line 2, Net Commission (ZAR)']],
+            'M17 amount quoted with a comma' => [$h.$row(amount: '"1,234.56"'), ['line 2, Net Commission (ZAR)']],
+            'M18 amount R12.30' => [$h.$row(amount: 'R12.30'), ['line 2, Net Commission (ZAR)']],
+            'M19 amount 12.345' => [$h.$row(amount: '12.345'), ['line 2, Net Commission (ZAR)']],
+            'M20 amount +1.00' => [$h.$row(amount: '+1.00'), ['line 2, Net Commission (ZAR)']],
+            'M26 amount 17 digits' => [$h.$row(amount: '12345678901234567.00'), ['line 2, Net Commission (ZAR)']],
+            'X2 amount 1e3' => [$h.$row(amount: '1e3'), ['line 2, Net Commission (ZAR)']],
+            'X3 amount .50' => [$h.$row(amount: '.50'), ['line 2, Net Commission (ZAR)']],
+            'M21 code empty' => [$h.$row(code: ''), ['line 2, Tracking ID']],
+            'M27 code with a leading space' => [$h.$row(code: ' NB-A'), ['line 2, Tracking ID']],
+            'M28 code with a trailing tab' => [$h.$row(code: "NB-A\t"), ['line 2, Tracking ID']],
+            'M22 day and code twice' => [$h.$b."02/06/2026,NB-A,2,0,2.00\n", ['line 3, Tracking ID: day and code repeat line 2']],
+            'M24 file cut inside an amount' => [substr(self::R, 0, -3), ['line 4, Net Commission (ZAR)']],
+            'M29 unclosed quote' => [$h.$row(amount: '"1.00'), ['line 2: broken quoting']],
+            'M30 text after a closing quote' => [$h.$row(amount: '"1.0"0'), ['line 2: broken quoting']],
+            'M31 quote inside a code' => [$h.$row(code: 'N"B-A'), ['line 2: broken quoting']],
+            'X8 unclosed quote in the header' => ['"'.$h.$b, ['Malformed file: 1 problem(s)', 'line 1: broken quoting']],
+            'M32 CR CR LF' => [str_replace("\n", "\r\r\n", self::R), ['Malformed file: 1 problem(s)', 'line 1: carriage return outside a CRLF line ending']],
+            'M34 CR line ends' => [str_replace("\n", "\r", self::R), ['Malformed file: 1 problem(s)', 'line 1: carriage return outside a CRLF line ending']],
+            'M33 CR inside a field' => [$h."02/06/2026,NB-A\r,1,0,1.00\n", ['line 2: carriage return outside a CRLF line ending']],
+            'X6 five problems' => [
+                $h."31/02/2026,NB-A,x,0,1\n"."02/06/2026,NB-A,1,0\n"."\n"."02/06/2026, NB-A,1,0,1.00\n",
+                ['Malformed file: 5 problem(s)', 'line 2, Report Date', 'line 2, Sign Ups', 'line 2, Net Commission (ZAR)', 'line 3: expected 5 fields, got 4', 'line 5, Tracking ID'],
+            ],
+        ];
+
+        return $cases;
+    }
+
+    /** @param list<string> $substrings */
+    #[DataProvider('malformedFiles')]
+    public function test_malformed_variants(string $bytes, array $substrings): void
+    {
+        $this->importBoth();
+
+        $this->assertSame(1, $this->importBytes($bytes));
+        $out = Artisan::output();
+        foreach ($substrings as $substring) {
+            $this->assertStringContainsString($substring, $out);
+        }
+        $this->assertStringContainsString('Nothing was changed.', $out);
+        $this->assertStringNotContainsString('Imported.', $out);
+        $this->assertCorrectedState();
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function acceptedFiles(): array
+    {
+        $h = self::H;
+
+        return [
+            'T1 CRLF line ends' => [str_replace("\n", "\r\n", self::R)],
+            'T2 byte order mark' => ["\xEF\xBB\xBF".self::R],
+            'T3 no final newline' => [substr(self::R, 0, -1)],
+            'T4 two empty lines at the end' => [self::R."\n\n"],
+            'T5 rows in reverse order' => [$h."02/06/2026,NB-X,2,0,-0.75\n02/06/2026,NB-B,5,1,50.00\n02/06/2026,NB-A,11,2,120.45\n"],
+            'T7 empty lines and quoted fields' => [$h."\n".'"02/06/2026","NB-A",11,2,120.45'."\n\n02/06/2026,NB-B,5,1,50.00\n02/06/2026,NB-X,2,0,-0.75\n"],
+        ];
+    }
+
+    #[DataProvider('acceptedFiles')]
+    public function test_accepted_variants(string $bytes): void
+    {
+        $this->importBoth();
+
+        $this->assertSame(0, $this->importBytes($bytes));
+        $this->assertStringContainsString('2026-06-02  18 / 3 / 169.70 -> 18 / 3 / 169.70', Artisan::output());
+        $this->assertCorrectedState();
     }
 }
