@@ -284,11 +284,11 @@ No RFC: nothing in this document is disputed.
 3. An older file silently wins except for its before and after line (ADR-1; `SPEC.md`, question 1).
 4. A year-long file is one transaction: readers are not blocked, but any writer during it, a dashboard request included, makes it fail at its first write (section 5).
 5. A hand edit of rows is invisible until the day is imported again (state `Drifted`); rows from other sources can still overflow a day's sum (spec weak point 5).
-6. The O-2 lines are built while the write lock is held, and the log entry has no stack trace (spec section 5).
+6. The O-2 lines are built while the write lock is held, and the log entry has no stack trace, only the class, message and place of the error (spec section 5).
 
 ## 13. Differences
 
-None with the plan's decisions. One proposal for the log entry (its context through `printable()`, and the place of the error) is in the spec, Differences.
+None with the plan's decisions. The log entry has the four context keys of plan F-4 (`file`, `exception`, `message`, `at`), stated in spec section 5.
 
 ## Rendering
 
