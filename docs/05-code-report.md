@@ -174,3 +174,13 @@ Command: `php artisan test --filter=test_failed_write_with`
 Red (code of F-3): `Failed asserting that 1 is identical to 0.` at the byte check of the output (the database message quotes the rows, so the raw ESC and C2 9B reached the output); the old `report($e)` also gave a log entry with other text and a raw context. (The plan names `Invalid "1" color` thrown inside the `catch` as the red of the reviewed code; since F-3 the output is raw, so that error no longer arises and the byte check is the first failure.)
 Code: in the `catch`: `Log::error('northbank:import failed, nothing was changed', ['file' => printable(<argument>), 'exception' => $e::class, 'message' => printable(<message>), 'at' => printable($e->getFile().':'.$e->getLine())])` with exactly these four keys in this order; `report($e)` removed; the output line is `Import failed: ` and the same printable message.
 Green: `php artisan test`: `Tests: 62 passed (786 assertions)`.
+
+### F-5. The lines of O-2 are built inside the transaction: done
+
+No new test, as the plan says (no natural red in the feature suite: the memory limit cannot be lowered inside the test process). The T2.x tests stay green.
+Command: `php artisan test`: `Tests: 62 passed (786 assertions)`.
+Code: `handle()` runs `DB::transaction(function () use ($days) { $before = $this->replaceDays($days); return $this->successLines($days, $before); })` and after the commit only writes the returned lines. `replaceDays(array $days)` takes the days only (the rows are merged inside). The new private method `successLines()` holds the code that built the "Imported", day and unassigned lines (moved, not changed, apart from the line count taken from the days).
+By hand (the review's remark 1; a year of 365 days with 400 unassigned codes, 146,000 rows, 3.6 MB, in `/tmp/reyo-coder/year.csv`, a scratch database, `php -d memory_limit=128M artisan northbank:import ...`):
+- code of F-4 (before this task): fatal error `Allowed memory size ... exhausted` after the commit, exit 255, 146000 rows stored (the reviewed behaviour);
+- code of F-5: the same fatal error, exit 255, 0 rows stored;
+- code of F-5 with `memory_limit=256M`: `Imported. Rows: 146000. Reporting days: 365.`, exit 0, 146000 rows.

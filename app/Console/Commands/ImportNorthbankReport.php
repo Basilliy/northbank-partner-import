@@ -40,10 +40,15 @@ final class ImportNorthbankReport extends Command
         }
 
         $days = $parsed->days;
-        $rows = array_merge(...array_values($days));
 
         try {
-            $before = DB::transaction(fn () => $this->replaceDays($days, $rows));
+            // The lines are built inside the transaction, so a failure while building them (memory, say)
+            // ends before the commit: an exit code other than 0 means nothing was changed.
+            $lines = DB::transaction(function () use ($days) {
+                $before = $this->replaceDays($days);
+
+                return $this->successLines($days, $before);
+            });
         } catch (Throwable $e) {
             // Not report($e): its first log line is the raw message. The context goes through rule P as well,
             // so the log line is printable ASCII; no stack trace, it would carry bytes of the file.
@@ -60,27 +65,9 @@ final class ImportNorthbankReport extends Command
             return 1;
         }
 
-        $this->write(sprintf('Imported. Rows: %d. Reporting days: %d.', count($rows), count($days)));
-
-        $unassigned = [];
-        foreach ($days as $day => $dayRows) {
-            $after = [0, 0, 0];
-            foreach ($dayRows as $row) {
-                $after[0] += $row['registrations'];
-                $after[1] += $row['first_deposits'];
-                $after[2] += $row['commission_minor'];
-                if ($row['campaign'] === null) {
-                    $unassigned[] = [$day, $row['code']];
-                }
-            }
-            $this->write("  {$day}  ".$this->format($before[$day] ?? [0, 0, 0]).' -> '.$this->format($after));
+        foreach ($lines as $line) {
+            $this->write($line);
         }
-
-        // By day, then by code in byte order.
-        usort($unassigned, fn (array $a, array $b) => strcmp($a[0], $b[0]) ?: strcmp($a[1], $b[1]));
-        $this->write('Unassigned tracking codes: '.($unassigned
-            ? implode(', ', array_map(fn (array $u) => NorthbankFile::printable($u[1])." ({$u[0]})", $unassigned))
-            : 'none'));
 
         return 0;
     }
@@ -91,8 +78,9 @@ final class ImportNorthbankReport extends Command
      *
      * @return array<string, array{0: int, 1: int, 2: int}> day => registrations, first deposits, commission, as stored before
      */
-    private function replaceDays(array $days, array $rows): array
+    private function replaceDays(array $days): array
     {
+        $rows = array_merge(...array_values($days));
         $chunks = array_chunk(array_keys($days), 100);
         $totals = [];
 
@@ -117,6 +105,40 @@ final class ImportNorthbankReport extends Command
         }
 
         return $totals;
+    }
+
+    /**
+     * The lines of O-2: from the file's rows and the totals stored before. The "after" totals and the unassigned
+     * codes are what the file wrote; called inside the transaction, after the inserts.
+     *
+     * @param  array<string, array{0: int, 1: int, 2: int}>  $before
+     * @return list<string>
+     */
+    private function successLines(array $days, array $before): array
+    {
+        $lines = [sprintf('Imported. Rows: %d. Reporting days: %d.', array_sum(array_map('count', $days)), count($days))];
+        $unassigned = [];
+
+        foreach ($days as $day => $dayRows) {
+            $after = [0, 0, 0];
+            foreach ($dayRows as $row) {
+                $after[0] += $row['registrations'];
+                $after[1] += $row['first_deposits'];
+                $after[2] += $row['commission_minor'];
+                if ($row['campaign'] === null) {
+                    $unassigned[] = [$day, $row['code']];
+                }
+            }
+            $lines[] = "  {$day}  ".$this->format($before[$day] ?? [0, 0, 0]).' -> '.$this->format($after);
+        }
+
+        // By day, then by code in byte order.
+        usort($unassigned, fn (array $a, array $b) => strcmp($a[0], $b[0]) ?: strcmp($a[1], $b[1]));
+        $lines[] = 'Unassigned tracking codes: '.($unassigned
+            ? implode(', ', array_map(fn (array $u) => NorthbankFile::printable($u[1])." ({$u[0]})", $unassigned))
+            : 'none');
+
+        return $lines;
     }
 
     /** The one place that writes a line. Raw: the console formatter never reads it, so no text is taken for markup. */
