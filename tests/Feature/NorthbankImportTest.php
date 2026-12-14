@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -277,7 +279,7 @@ class NorthbankImportTest extends TestCase
     /** T2.8: more days than one chunk of 100 days (review remark 2). Like T2.7, green on arrival. */
     public function test_more_days_than_one_chunk(): void
     {
-        $start = new \DateTimeImmutable('2027-01-01', new \DateTimeZone('UTC'));
+        $start = new DateTimeImmutable('2027-01-01', new DateTimeZone('UTC'));
         $file = function (string $signUps, string $amount) use ($start): string {
             $rows = '';
             for ($i = 0; $i < 150; $i++) {
@@ -297,6 +299,26 @@ class NorthbankImportTest extends TestCase
             $this->assertDay($day, [[101, 2, 0, 2]]);
         }
         $this->assertLegacy();
+    }
+
+    /** T3.4, first part: values quoted in problem texts are shown by rule P and cut at 60 bytes (review, evidence C). */
+    public function test_problem_texts_are_printable_and_cut(): void
+    {
+        $this->importBoth();
+
+        $bytes = self::H
+            ."02/06/2026,NB-B,1,0,1.0\n"
+            ."02/06/2026,T\x1B[8m ,1,0,".str_repeat('9', 100)."\n";
+
+        $this->assertSame(1, $this->importBytes($bytes));
+        $out = Artisan::output();
+        $this->assertSame(0, preg_match('/[^\x20-\x7E\n]/', $out));
+        $this->assertStringContainsString('Malformed file: 3 problem(s). Nothing was changed.', $out);
+        $this->assertStringContainsString('line 2, Net Commission (ZAR): not an amount with exactly two decimals: "1.0"', $out);
+        $this->assertStringContainsString('at either end: "T\x1B[8m "', $out);
+        $this->assertStringContainsString('two decimals: "'.str_repeat('9', 60).'..."', $out);
+        $this->assertStringNotContainsString(str_repeat('9', 61), $out);
+        $this->assertCorrectedState();
     }
 
     public function test_malformed_file_fails_and_leaves_the_report_intact(): void

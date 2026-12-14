@@ -150,3 +150,11 @@ Command: `php artisan test`
 Mutant: in `replaceDays`, `$chunks = array_slice(array_chunk(array_keys($days), 100), 0, 1)` (only the first chunk of days is read and deleted). Red: `Tests: 1 failed, 53 passed (687 assertions)`; only `more days than one chunk` fails, `Failed asserting that 1 is identical to 0.` at the second import (the command caught the unique key violation and exited 1). The mutant was removed; `git diff` shows no change to the command.
 Green: `Tests: 57 passed (706 assertions)`.
 Pint is no longer installed: style as spec section 9 (Laravel preset by hand: single quotes, ordered imports, short array syntax).
+
+### F-2. `NorthbankFile::printable()` and the 60-byte cut: done
+
+Test: `test_problem_texts_are_printable_and_cut`, the first part of T3.4 (a malformed file with `1.0`, a code `T`, ESC`[8m` and a space, and an amount of 100 nines). The markup row of T3.4 and the argument are part of F-3: they cannot go green before the command writes raw (`<fg=zzz>` inside a problem text still reaches the console formatter), so the plan's T3.4 is written as two methods, and the second one comes with F-3.
+Command: `php artisan test --filter=test_problem_texts`
+Red (old code): `Failed asserting that 1 is identical to 0.` at the check `preg_match('/[^\x20-\x7E\n]/', $out)`: the raw ESC reached the output.
+Green: `php artisan test`: `Tests: 58 passed (721 assertions)`. `printable("A\\<x>\xC3\x9C ESC DEL z~")` gives `A\x5C<x>\xC3\x9C\x1B\x7F z~`.
+Code: `printable()` (public static) and a private `show()` (cut at 60 bytes plus `...`, then rule P) in `app/Northbank/NorthbankFile.php`; every `<v>` of the five problem texts that quote a value goes through `show()`.

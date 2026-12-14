@@ -18,6 +18,21 @@ final class NorthbankFile
     private const QUOTING = '/^(?:[^",]*|"[^"]*(?:""[^"]*)*")(?:,(?:[^",]*|"[^"]*(?:""[^"]*)*"))*\z/';
 
     /**
+     * Rule P: a byte from 0x20 to 0x7E other than the backslash stays; every other byte, and the backslash,
+     * becomes \x and two upper-case hex digits. The one place where outside text is made safe to print.
+     */
+    public static function printable(string $text): string
+    {
+        return preg_replace_callback('/[^\x20-\x5B\x5D-\x7E]/', fn (array $m) => sprintf('\\x%02X', ord($m[0])), $text);
+    }
+
+    /** A field value as quoted in a problem text: cut to its first 60 bytes and "...", then rule P. */
+    private static function show(string $value): string
+    {
+        return self::printable(strlen($value) > 60 ? substr($value, 0, 60).'...' : $value);
+    }
+
+    /**
      * @param  list<string>  $problems  in line order; empty when $days is usable
      * @param  array<string, list<array>>  $days  'YYYY-MM-DD' ascending => rows in file order, ready for insert()
      */
@@ -88,15 +103,15 @@ final class NorthbankFile
             if (preg_match('/^([0-9]{2})\/([0-9]{2})\/([0-9]{4})\z/', $date, $m) && checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
                 $day = "{$m[3]}-{$m[2]}-{$m[1]}";
             } else {
-                $problems[] = "line {$n}, Report Date: not a real DD/MM/YYYY day: \"{$date}\"";
+                $problems[] = "line {$n}, Report Date: not a real DD/MM/YYYY day: \"".self::show($date).'"';
             }
 
             if ($code === '' || preg_match('/\A[ \t\x00\x0B]|[ \t\x00\x0B]\z/', $code)) {
-                $problems[] = "line {$n}, Tracking ID: empty or with white space at either end: \"{$code}\"";
+                $problems[] = "line {$n}, Tracking ID: empty or with white space at either end: \"".self::show($code).'"';
             } elseif ($day !== null) {
                 // Pairs are kept as "$day|$code" strings, not as keys of $days, so a numeric code stays a string.
                 if (isset($seen["{$day}|{$code}"])) {
-                    $problems[] = "line {$n}, Tracking ID: day and code repeat line {$seen["{$day}|{$code}"]}: \"{$code}\"";
+                    $problems[] = "line {$n}, Tracking ID: day and code repeat line {$seen["{$day}|{$code}"]}: \"".self::show($code).'"';
                 } else {
                     $seen["{$day}|{$code}"] = $n;
                 }
@@ -104,12 +119,12 @@ final class NorthbankFile
 
             foreach (['Sign Ups' => $registrations, 'First Depositors' => $firstDeposits] as $name => $value) {
                 if (! preg_match('/^[0-9]{1,10}\z/', $value) || (int) $value > 2147483647) {
-                    $problems[] = "line {$n}, {$name}: not a whole number from 0 to 2147483647: \"{$value}\"";
+                    $problems[] = "line {$n}, {$name}: not a whole number from 0 to 2147483647: \"".self::show($value).'"';
                 }
             }
 
             if (! preg_match('/^(-?)([0-9]{1,16})\.([0-9]{2})\z/', $amount, $a)) {
-                $problems[] = "line {$n}, Net Commission (ZAR): not an amount with exactly two decimals: \"{$amount}\"";
+                $problems[] = "line {$n}, Net Commission (ZAR): not an amount with exactly two decimals: \"".self::show($amount).'"';
             }
 
             if ($problems === []) {
