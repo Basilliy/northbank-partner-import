@@ -72,7 +72,7 @@ touch database/database.sqlite
 php artisan migrate
 php artisan test
 
-# 8. Six imports in the order of HANDOVER.md section 3.
+# 8. Six imports in the order of HANDOVER.md section 3, then one failed import in the form of HANDOVER.md section 4.
 check_import() {
     local file=$1 code=$2 want=$3 out rc=0
     out=$(php artisan northbank:import "fixtures/$file") || rc=$?
@@ -86,6 +86,11 @@ check_import replacement.csv 0 '2026-06-02  18 / 3 / 169.70 -> 18 / 3 / 169.70'
 check_import portal.csv 1 'line 1, header'
 check_import initial.csv 0 '2026-06-02  18 / 3 / 169.70 -> 18 / 4 / 193.45'
 check_import replacement.csv 0 '2026-06-02  18 / 4 / 193.45 -> 18 / 3 / 169.70'
+# The form HANDOVER.md gives for the record of runs. A fresh bash, because a subshell would inherit the pipefail of
+# this script and the check could not see its absence: with pipefail the exit code of a failed import survives the pipe.
+rc=0
+bash -c 'set -o pipefail; php artisan northbank:import fixtures/portal.csv | tee -a "$1"' _ "$tmp/imports.log" || rc=$?
+[ "$rc" -eq 1 ] || fail "northbank:import fixtures/portal.csv through tee exited $rc, expected 1"
 
 # 9. The endpoint, over HTTP, against the loaded database.
 setsid php artisan serve --port=8799 >"$tmp/serve.log" 2>&1 &
