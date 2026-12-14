@@ -16,7 +16,7 @@ Measure first. On what is known today, neither ClickHouse nor a Rust worker is i
 
 ## What was measured here, and how little that is
 
-Each figure below was taken once, on one machine, on SQLite, by a reviewer or the architect. They are not a benchmark and no rule should rest on them.
+Each figure below comes from one reviewer or from the architect, working on one machine, and is quoted as its source gives it. Two of the sources state repetitions: 4 of 6 runs, and a best of 5. The others give one figure and do not say how often it was taken. The first four lines were measured on SQLite; the two timings of the last line touch no database. They are not a benchmark and no rule should rest on them.
 
 - The endpoint's query, run directly on the database file with 1,000,000 rows: 0.43 ms, using the unique index (`docs/06-code-review.md`, security table, "Denial of service").
 - An import of 1,000,000 rows: 12.4 s and 944 MB of memory (`docs/06-code-review-2.md`, the same row).
