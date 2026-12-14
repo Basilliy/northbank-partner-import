@@ -1,6 +1,6 @@
 # SPEC: Northbank ZA in Partners Summary
 
-Written before any code.
+Written before any code. On 14.12.2026, after the code review, the rules for a tracking code, for the totals of one day and for printed text were tightened.
 
 ## Affected data flow
 
@@ -14,15 +14,18 @@ A file is **malformed** if:
 
 - it is missing, unreadable, empty or has no data rows;
 - its header is not exactly `Report Date,Tracking ID,Sign Ups,First Depositors,Net Commission (ZAR)`;
-- a row does not have five fields, or a field has broken CSV quoting;
+- a row does not have five fields, or a field has broken CSV quoting or a line break inside quotes;
 - a date is not a real `DD/MM/YYYY` day;
 - a count is not 1 to 10 digits with a value up to 2147483647;
 - a commission is not an optional `-`, 1 to 16 digits, a point and two digits;
-- a tracking code is empty or has white space at either end;
+- a tracking code is empty, longer than 255 bytes, or begins or ends with a space or an ASCII control character;
+- on one reporting day the sign-ups or the first depositors add up to more than 2147483647, or the commissions, added without their signs, to more than 9999999999999999.99;
 - a day and code occur twice;
 - a carriage return appears outside a CRLF line ending.
 
-CRLF line endings, a byte order mark, a missing final newline, empty lines and correctly quoted fields are accepted.
+CRLF line endings, a byte order mark, a missing final newline, empty lines and correctly quoted fields without a line break inside are accepted.
+
+Text taken from the file or from its path is printed with every byte outside printable ASCII, and the backslash, as `\xHH`.
 
 ## Acceptance checks
 

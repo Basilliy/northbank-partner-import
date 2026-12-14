@@ -1,8 +1,29 @@
 # 01. Analysis: Northbank ZA in Partners Summary
 
-Stage 1. Source of the requirements: `docs/00-task.md` only. Source of the candidate's decisions: `docs/01-grilling.md` and `docs/04-decisions.md` only. Paths are relative to the repository root.
+Stage 1. Source of the requirements: `docs/00-task.md` only. Source of the candidate's decisions: `docs/01-grilling.md` and `docs/04-decisions.md` only. Rules changed after the code review come from `docs/06-code-review.md` and from the section "Attempt 5" of `docs/02-plan.md`. Paths are relative to the repository root.
 Identifiers: R requirement, F fact, A assumption, D decision of the candidate, I import rule, V validation rule, E worked example, M/T file variant, P pitfall.
 "run: X" means the output of script X that I ran (list in section 10). Nothing in the repository was changed except this file and `SPEC.md`.
+
+## Changed after the code review (stage 6)
+
+Sources: `docs/06-code-review.md` (verdict FAIL, two blocking defects) and `docs/02-plan.md`, "Attempt 5: fixes after the code review". The planner decided the fixes; I checked each new number with `simulate5.php` and agree with them. One wording is mine: "space" and "control character" in the tracking code rule mean the ASCII ones, because a no-break space at the end of a code is accepted (C7).
+
+| Where | What changed |
+|---|---|
+| V-5, A-35 | A tracking code is 1 to 255 bytes and does not begin or end with a space or an ASCII control character. |
+| V-13, A-34 | New: limits on the totals of one reporting day, so that no accepted file can make a sum overflow. |
+| V-7, V-9, V-12 | V-7 no longer suggests that a bound on one value is enough. A quoted field with a line break inside is rejected, and the text now says so. |
+| Section 5.5 | New cases L1..L5, O1..O4, C1..C9. The old "accepted at the limits" case was a single row and could not show the defect. |
+| Section 6.2 | New rule for text that comes from the file or from the path and is printed. |
+| Section 8 | P-13 extended; new P-17 (console markup and control bytes) and P-18 (a day's sum). |
+| `SPEC.md` | The same three rules and one sentence on printed text; a dated line at the top. |
+
+What the review proved wrong or missing in my part:
+- **A day's sum (blocking defect 2).** V-7 bounded each amount and said it fits 64 bits. I never bounded the sum the endpoint forms. Ten rows of `9999999999999999.99` on one day passed my rules; the endpoint then answers HTTP 500 and the read of the "before" totals fails with `integer overflow`, so the day cannot be imported again (run: `simulate5.php` H, rows written straight into the table). V-13 closes it.
+- **Printed text (blocking defect 1).** Section 6.2 listed what the command prints and F-19 recorded only where it goes. I did not consider that a tracking code or a path is outside text: the reviewer showed that the console reads `<bg=1>` in it as markup and passes ESC sequences through (the reviewer's runs on the real command; I did not repeat them). Section 6.2 now carries the rule.
+- **Remarks 5 to 7.** V-5 named four white-space bytes while `SPEC.md` said "white space", and set no length. V-9 accepted "correct CSV quotes" although a correctly quoted line break is rejected.
+
+Parts A to F of `simulate5.php` gave output identical to `simulate4.php`: the stage 4 numbers stand.
 
 ## Changed after stage 4
 
@@ -72,7 +93,7 @@ Status: **now** = can be closed from the text and the repository; **A-n** = clos
 | R-29b | Give a provisional recommendation where needed. | in `SPEC.md` |
 | R-30 | 2. Implement a Laravel Artisan command to import one Northbank file. | after A-01..A-13; section 6 |
 | R-31 | An operator must be able to repeat a delivery safely. | A-04 (D-7: the last file wins); I-6, I-8; section 5.4 |
-| R-32 | A malformed file must return a failure and leave the previous report intact. | A-05..A-09, A-32, A-33; section 5.2 |
+| R-32 | A malformed file must return a failure and leave the previous report intact. | A-05..A-09, A-32..A-35; section 5.2 |
 | R-33 | Choose the command signature and document it. | section 6.1; after R-30 |
 | R-34 | 3. Demonstrate the result through the existing GET /reports/partners-summary endpoint. | now: the route needs no change (section 5.4) |
 | R-35 | Preserve its response for existing consumers. | A-14 |
@@ -122,7 +143,7 @@ Evidence from numbers: run `readings.py` (Python, standard library, reads the th
 | A-02 | R-22 "visible as unassigned". (a) stored with its code and `campaign` NULL; the endpoint shows one element `"campaign":null` per day. (b) a sentinel campaign such as 0. (c) a new field in the response. (d) dropped from the dashboard, shown elsewhere. | (a). The starter column is already nullable (F-06) and the route already groups NULL (F-03). The command output also lists the unassigned codes, because the endpoint never shows `code`. | Without unknown codes 2026-06-02 is 16 / 3 / 170.45, not the portal's 18 / 3 / 169.70, so (d) is out (R-23). (c) breaks R-35 and F-08. (b) invents a campaign that does not exist. |
 | A-03 | R-01: which value goes into `partner`. The text says "Northbank ZA" and "Northbank". The starter uses the lowercase word `legacy`. | `northbank-za`, a lowercase slug that keeps the country. Not put to the candidate; asked of the company in `SPEC.md`. | A wrong key fails silently: the endpoint returns 200 `{"data":[]}` for an unknown or differently cased key (F-04). |
 | A-04 | R-31 "repeat a delivery safely". (a) the result depends only on the file: the same file again gives the same result; an older file run again puts its days back to the older figures. (b) the system remembers deliveries and refuses a file that would undo a later one. | (a), decided by the candidate at stage 4 (D-7). (b) was decided at the grilling, specified, and withdrawn: section 5.6. Nothing in a file or in the table says which delivery is later (F-06, F-14). | (a) verified: E2, E4 change nothing. E6 shows the cost: `initial.csv` after `replacement.csv` gives 18 / 4 / 193.45 for 2026-06-02 against the portal's 18 / 3 / 169.70. The import cannot notice it; its before → after totals show it, and the portal comparison catches it. |
-| A-05 | R-32 "malformed" is not defined; both fixtures are well formed. | Strict about content (V-1..V-8, V-11, V-12), tolerant of transport noise that carries no data (V-9; T1..T5, T7). A rejected file costs a question to the partner; a guessed value silently changes money. | Too strict: a legitimate backfill file is rejected, visibly. Too lax: wrong totals, invisible until reconciliation. |
+| A-05 | R-32 "malformed" is not defined; both fixtures are well formed. | Strict about content (V-1..V-8, V-11..V-13), tolerant of transport noise that carries no data (V-9; T1..T5, T7). A rejected file costs a question to the partner; a guessed value silently changes money. | Too strict: a legitimate backfill file is rejected, visibly. Too lax: wrong totals, invisible until reconciliation. |
 | A-06 | Two rows with the same day and code in one file. Sum, last wins, or reject. | Reject the file. A snapshot with two values for one key contradicts itself, and the unique key (F-06) cannot store both. | If the partner really splits a code over rows, such files fail visibly and the rule is revisited. |
 | A-07 | A file with a header and no data rows, or zero bytes. No-op success or failure. | Failure. It would replace nothing, and it more likely signals a broken export. | No risk to data either way. |
 | A-08 | R-24 "counts". | Whole numbers, zero or more, digits only. A negative, fractional or empty count is malformed. Zero is valid. `First Depositors` may exceed `Sign Ups`: the text sets no such rule. | `fixtures/initial.csv` has `4,0` on 03/06/2026 and the portal keeps that day. |
@@ -141,6 +162,8 @@ Evidence from numbers: run `readings.py` (Python, standard library, reads the th
 | A-22 | What "later" means (R-19). (a) the order in which the partner sent the files. (b) the order in which they are imported here. | (b). A file carries no date or number (F-14), so (a) is unknowable to the command. R-27 gives the order for the fixtures only. | Files imported in the wrong order leave the older figures (E6, E8, E9). The backfill needs its order fixed by people. |
 | A-32 | A carriage return that is not part of a CRLF line ending: CR CR LF line ends, CR-only line ends, a CR inside a line. Tolerate (a parser may drop it) or reject. | Reject: malformed (V-11). The outcome must not depend on what a CSV function happens to drop. | Run G: `str_getcsv` reads `"a\r,b"` as `["a","b"]`, so `NB-A` followed by a CR would silently become `NB-A`. With V-11: M32, M33, M34 are rejected. The cost: a file with CR CR LF line ends must be exported again. |
 | A-33 | A field with broken quoting (an unclosed quote, text after a closing quote, a quote inside an unquoted field). | Malformed (V-12). The rule and its pattern come from `docs/03-tech-spec.md` section 1; I adopt it because without it wrong text is read as a valid number. | Run G: `str_getcsv` reads `"1.00` and `"1.0"0` as `1.00`. With V-12: M29, M30, M31 are rejected; correctly quoted fields are accepted (T7). |
+| A-34 | Totals of one reporting day. (a) no limit: every value is valid by itself, the sums are whatever they are. (b) a limit per day that keeps every sum inside a 64-bit integer. | (b), the planner's decision after the review: `Sign Ups` and `First Depositors` of a day each add up to at most 2147483647, and the commissions of a day, added without their signs, to at most 9999999999999999.99 (V-13). After an import the stored rows of a day are exactly the file's rows (I-4), so every sum over them, per campaign or per day, is within that limit. | Run H. Under (a) the ten rows of the review give HTTP 500. Under (b) the largest admitted totals are served with HTTP 200 (L1..L5) and a later file for the same day imports normally. No honest report comes near the limit. |
+| A-35 | Length and ends of a tracking code. | 1 to 255 bytes (the usual size of a `string` column on other databases, F-06). The first and the last byte are not a space and not an ASCII control character (0x00 to 0x20, 0x7F). Inside the code any byte is allowed. | C1..C8. A code ending in a no-break space (bytes C2 A0) is still accepted as its own unassigned code; the output shows it as `NB-A\xC2\xA0`. |
 
 ## 4. Entities and data flow
 
@@ -175,14 +198,15 @@ Flow: the operator runs the command with one file → the file is read whole and
 - **V-2** The header is exactly the five names of F-14, in that order.
 - **V-3** Every data row has exactly five fields.
 - **V-4** `Report Date`: two digits, `/`, two digits, `/`, four digits, and a real calendar day.
-- **V-5** `Tracking ID`: at least one character, and no space, tab, NUL or vertical tab at either end (A-13). A carriage return or line feed cannot reach a field (V-9, V-11).
+- **V-5** `Tracking ID`: 1 to 255 bytes; the first and the last byte are not a space and not an ASCII control character, that is not 0x00 to 0x20 and not 0x7F (A-13, A-35). A carriage return or line feed cannot reach a field (V-9, V-11).
 - **V-6** `Sign Ups`, `First Depositors`: 1 to 10 digits and nothing else, value at most 2147483647 (the 32-bit `integer` of F-06).
-- **V-7** `Net Commission (ZAR)`: an optional `-`, 1 to 16 digits, a point, exactly 2 digits (A-09). The largest value is 999999999999999999 minor units, inside a signed 64-bit integer.
+- **V-7** `Net Commission (ZAR)`: an optional `-`, 1 to 16 digits, a point, exactly 2 digits (A-09). One value is at most 999999999999999999 minor units. The sums are bounded by V-13, not by this rule.
 - **V-8** No two rows with the same day and code (A-06).
-- **V-9** Tolerated, because it carries no data: CRLF line endings, a UTF-8 BOM, a missing final newline, empty lines anywhere, any order of rows, fields in correct CSV quotes.
+- **V-9** Tolerated, because it carries no data: CRLF line endings, a UTF-8 BOM, a missing final newline, empty lines anywhere, any order of rows, fields in correct CSV quotes without a line break inside.
 - **V-10** Not validated: counts against each other, the age of the dates, whether the codes are known.
 - **V-11** Line endings are LF or CRLF. A carriage return anywhere else makes the file malformed (A-32).
-- **V-12** Every field is either free of `"` and `,`, or wholly enclosed in double quotes with inner quotes doubled. Anything else is broken quoting: malformed (A-33).
+- **V-12** Every field is either free of `"` and `,`, or wholly enclosed in double quotes with inner quotes doubled. Anything else is broken quoting: malformed (A-33). Lines are split before this check, so a quoted field with a line break inside, which is correct CSV, is broken quoting on both of its lines (C9).
+- **V-13** Totals of one reporting day in the file: `Sign Ups` at most 2147483647, `First Depositors` at most 2147483647, and the commissions added without their signs at most 9999999999999999.99 (A-34). Checked on the file only, after every field is valid.
 
 ### 5.3 The JSON strings of the examples
 
@@ -236,7 +260,8 @@ Run: `simulate4.php` C, each variant applied to the corrected state (after E3).
 
 - **Rejected, table unchanged in all 34 cases:** M01 missing file; M02 zero bytes; M03 header only; M04 a header cell renamed; M05 header columns reordered; M06 no header; M07 four fields; M08 six fields; M09 `31/02/2026`; M10 `2026-06-02`; M11 `2/6/2026`; M12 `Sign Ups` `-1`; M13 `3.0`; M14 empty `First Depositors`; M15 `Sign Ups` `99999999999`; M16 amount `12.3`; M17 `"1,234.56"`; M18 `R12.30`; M19 `12.345`; M20 `+1.00`; M21 empty `Tracking ID`; M22 the same day and code twice; M23 `broken.csv`; M24 `replacement.csv` with its last 3 bytes cut off; M25 `Sign Ups` `2147483648`; M26 an amount with 17 digits before the point; M27 a tracking code with a leading space; M28 with a trailing tab; M29 an unclosed quote (`"1.00`); M30 text after a closing quote (`"1.0"0`); M31 a quote inside an unquoted field (`N"B-A`); M32 `replacement.csv` with CR CR LF line ends; M33 a CR after the tracking code; M34 `replacement.csv` with CR-only line ends.
 - **Accepted, same stored rows as E3:** T1 CRLF; T2 UTF-8 BOM; T3 no final newline; T4 two empty lines at the end; T5 rows in another order; T7 an empty line after the header and between rows, with the first row written `"02/06/2026","NB-A",11,2,120.45`.
-- **Accepted at the limits:** `Sign Ups` `2147483647` with the amount `9999999999999999.99` is stored as 2147483647 and 999999999999999999.
+- **Day totals, V-13** (run: `simulate5.php` H; each body read from the unchanged endpoint with HTTP 200). Accepted: L1 one row `2147483647,2147483647,9999999999999999.99` → `{"data":[{"campaign":101,"registrations":2147483647,"first_deposits":2147483647,"commission_minor":999999999999999999}]}`; L2 the amount `-9999999999999999.99` → `commission_minor` -999999999999999999; L3 `NB-A` with `5000000000000000.00` and `NB-B` with `-4999999999999999.99` → 500000000000000000 and -499999999999999999; L4 three unassigned codes with 9999999999999999.97, 0.01 and 0.01 → one entry with 999999999999999999; L5 two days, each at the limit: the limit is per day. After L4 a normal file for the same day imports and prints `2147483647 / 2 / 9999999999999999.99 -> 1 / 0 / 1.00`. Rejected, table unchanged: O1 `Sign Ups` of a day add up to 2147483648; O2 the same for `First Depositors`; O3 `9999999999999999.99` and `-0.01` (10000000000000000.00 without signs); O4 the ten rows of the review.
+- **Tracking code, V-5** (run H). Accepted: C1 a code of 255 bytes; C7 a code ending in a no-break space; C8 a code with ESC and `<bg=1>` in the middle. Rejected, table unchanged: C2 256 bytes; C3 ending in a form feed; C4 ending in DEL; C5 beginning with ESC; C6 beginning with a space. C9: a quoted field with a line break inside is rejected as broken quoting on lines 2 and 3.
 - **Accepted and wrong, T6:** `replacement.csv` cut exactly at a line end (the `NB-X` row lost) is a valid file. Result for 2026-06-02: `{"data":[{"campaign":101,"registrations":11,"first_deposits":2,"commission_minor":12045},{"campaign":202,"registrations":5,"first_deposits":1,"commission_minor":5000}]}`, 16 / 3 / 170.45 against the portal's 18 / 3 / 169.70; printed `2026-06-02  18 / 3 / 169.70 -> 16 / 3 / 170.45`. The file format has no row count or trailer, so only the portal comparison catches it.
 
 ### 5.6 The delivery log: specified, then not built
@@ -264,6 +289,7 @@ The names and the choice belong to the planner and the architect. My preference:
 - Option: one failure code for all (1), or a separate code for "file rejected by validation". Code 1 alone is ambiguous: a usage error and a crash also exit 1 (F-19). R-32 asks only for "a failure".
 - Output on success: partner key, file, number of rows, and per reporting day the totals before → after (registrations, first deposits, commission in ZAR), then the unassigned codes with their days. The before → after line is required, not optional: under I-8 it is the only signal of an older file (E6).
 - Output on failure: every problem with line number, column and the offending value, and the sentence that nothing was changed.
+- Outside text is the file argument, a field value, a tracking code and the message of a caught error. It is printed with every byte outside 0x20 to 0x7E, and the backslash, as `\xHH` with two upper-case hex digits, and no line is read as console markup. From my reference of the rule (run H): `NB-A` with a no-break space → `NB-A\xC2\xA0`; `X`, ESC, `[2K<bg=1>Y` → `X\x1B[2K<bg=1>Y`; `A\<fg=zzz>` → `A\x5C<fg=zzz>`; a tab → `\x09`. A run that stored rows exits 0, and a run that exits non-zero has changed nothing: nothing printed after the write may fail.
 - An operational note for whoever documents it: `error()` output goes to stdout (F-19).
 
 ### 6.3 Endpoint: what must not change
@@ -312,10 +338,13 @@ Each was run in `pitfalls.php` on the scratch database unless marked otherwise.
   - Expected numbers computed by the code under test prove nothing: take them from F-15 and section 5.
   - The fixtures have one unknown code per day; the merge of several under one `"campaign":null` (F-03) and its position in the list are otherwise untested.
   - Asserting only the command output or the table, and not the endpoint, misses R-36 ("what the dashboard sees").
+  - A limit tested with one row at the limit says nothing about sums: my earlier case did exactly that. O4 and L3..L5 test the totals.
   - A replay test on untouched rows passes even if a replay writes nothing. E10 (a row changed by hand, then the replay) tells "written again" from "skipped".
   - The before → after line must be asserted from stored figures read before the write; read after it, E3 would print `18 / 3 / 169.70 -> 18 / 3 / 169.70`.
 - **P-14 Submission hygiene (D-6: a public repository).** `.env` (it holds the app key), `vendor/` and the SQLite file are already ignored (F-12). Git records a mode-600 file as 100644 (run: scratch git repository), so F-17 does not travel. The stock `README.md` is to be replaced (D-6). `.github/`, `CHANGELOG.md` and `.styleci.yml` belong to the Laravel skeleton and are removed (D-8). Public means that all of `docs/` and `.claude/` is published, including the candidate's own words in `docs/01-grilling.md`.
 - **P-15 Order of work.** R-29a says "before coding": `SPEC.md` has to exist in the history before the first line of the command.
+- **P-17 Text from outside in the output** (the reviewer's runs, `docs/06-code-review.md` defect 1; not repeated by me). Laravel's `line()` gives the string to the console formatter: `<bg=1>` in a tracking code threw after the rows were stored, so the run exited 1 with the data changed; `<info>NB-A</info>` was printed as `NB-A`; ESC sequences reached the terminal and could erase the before → after line. The same holds for a problem text that quotes a field, for the path, and for a database message.
+- **P-18 Sums.** Every stored value can be valid while a sum is not. Without V-13, ten rows of 999999999999999999 minor units on one day: the endpoint returns HTTP 500 and the read of the "before" totals fails with `integer overflow`, so no later file can replace the day (run H).
 
 ## 9. Questions for the candidate, and the decisions
 
@@ -338,6 +367,7 @@ Verified by running (PHP 8.3.6, SQLite 3.45.1; scripts in `/tmp/reyo-analyst`, o
 - In the repository, read-only: `php artisan test --do-not-cache-result` (3 passed), `php artisan migrate:status`, `php artisan route:list`, `php artisan about`.
 - On a scratch copy of the project with its own database: the HTTP probes of the endpoint (`php artisan serve` and curl); `schema.php`; `pitfalls.php` (P-1..P-9); `conc.php` (P-10); `assertexact.php` (F-08); throwaway commands and `ProbeTest` (F-19, P-13).
 - `simulate4.php`, the binding reference: rules I-1..I-9 and V-1..V-12, last file wins, bodies read from the unchanged endpoint over HTTP. Its parts: A (E0..E7), B (E8, E9), C (M01..M34, T1..T7, the limits), D (E10), E (E11), F (E12), G (the `str_getcsv` probes). The earlier `simulate.php` and `simulate2.php` gave the same results for the cases they share.
+- `simulate5.php`: `simulate4.php` with the rules tightened after the code review (V-5, V-13) and part H: L1..L5, O1..O4, C1..C9, the review's ten rows without the rule, and a reference of the printing rule. Parts A to F printed exactly what `simulate4.php` printed.
 - `simulate3.php` and `simulate3b.php`: the withdrawn delivery log rules, kept only as the evidence behind section 5.6.
 - `readings.py`: the four readings of A-01, the totals without unknown codes, and the out-of-order sequences, computed from the fixtures alone.
 - A scratch git repository for F-12.
@@ -346,6 +376,7 @@ Verified by running (PHP 8.3.6, SQLite 3.45.1; scripts in `/tmp/reyo-analyst`, o
 Not verified, and why:
 
 - The worked examples come from a reference script that follows the rules of sections 5.1 and 5.2, not from the future command. They fix the expected outcomes; they do not prove any implementation.
+- The reviewer's runs on the real command (console markup, control bytes, memory, overlapping imports): I ran my reference of the rules, not the command.
 - Critique remark 4 (a dashboard request that makes an import fail with `database is locked`): the critic's run; I did not repeat it.
 - Behaviour on MySQL or PostgreSQL (P-10, P-12): no server here.
 - PHP 8.2, 8.4 and later: only 8.3.6 is installed. PHP 8.4 deprecates calling the CSV functions without an explicit escape argument; I know this from the PHP documentation, not from a run.
