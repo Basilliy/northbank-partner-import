@@ -60,7 +60,7 @@ A repeat gives equal figures on both sides of the arrow, exit 0. The portal file
 Before:
 - Portal totals for every day to be loaded.
 - An agreed, numbered order of the files. The command cannot know it, because a file carries no date or number.
-- A delivery log is not built. Until it exists, keep the output of every run as the only record of what was loaded when: `php artisan northbank:import <file> | tee -a imports.log`.
+- A delivery log is not built. Until it exists, keep the output of every run as the only record of what was loaded when: once per shell `set -o pipefail`, then `php artisan northbank:import <file> | tee -a imports.log; echo "exit $?"`. Without `pipefail` the exit code shown is that of `tee`, always 0, even after a failed import.
 - A first full run on a copy of the database: `cp database/database.sqlite /tmp/copy.sqlite`, then `DB_DATABASE=/tmp/copy.sqlite php artisan northbank:import <file>`.
 
 During: read every before and after line. A day that had figures and now shows other figures, where no correction was expected, means an older file may have overwritten a newer one. Stop, compare that day with the portal and, if the older figures won, import again, in the agreed order, every file that comes after the wrongly imported one.
@@ -72,7 +72,9 @@ After: every day against the portal on all three figures; every unassigned code 
 - A file cut at a line end is still valid and loses the rows after the cut.
 - A day the partner withdrew from a later file stays as it was.
 - Rows changed by hand in the database are put back only when their file is imported again.
-- An import fails with `Import failed: ... database is locked` when another import overlaps, or when a dashboard request arrives in the instant between its read and its write. Nothing is changed; run it again.
+- An import can fail with `Import failed:` and a database message (`database is locked`, or `cannot rollback - no transaction is active`) when something else writes to the database while it runs: another import, or dashboard requests. It was seen for a file of 1,000,000 rows under ten requests a second, not for files up to 146,000 rows. Nothing is changed; run it again, and run the backfill while the dashboard is quiet.
+- A file whose day totals pass the limits (2147483647 sign-ups or first depositors, 9999999999999999.99 of commissions without their signs, on one day), or with a tracking code over 255 bytes, is refused. Rows put into the table by other means can still make a day's sum overflow; then the endpoint and every import of that day fail until those rows are removed by SQL.
+- The endpoint has no authentication, as in the starter. `APP_DEBUG=true` in `.env.example` shows a debug page with SQL and paths on an error; set it to `false` on any machine others can reach.
 
 ## 6. Unfinished, and how each would be verified
 
