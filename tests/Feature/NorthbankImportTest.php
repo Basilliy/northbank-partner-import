@@ -309,6 +309,27 @@ class NorthbankImportTest extends TestCase
         $this->assertCorrectedState();
     }
 
+    /** T2.10: a failed write when the log cannot be written: the two lines of O-4 and a third (review 2, remark 1). */
+    public function test_failed_write_with_an_unwritable_log_still_reports(): void
+    {
+        $this->importBoth();
+
+        DB::unprepared("CREATE TRIGGER t_fail BEFORE INSERT ON partner_reports WHEN NEW.code = 'NB-FAIL' BEGIN SELECT RAISE(ABORT, 'forced write failure'); END");
+
+        Log::shouldReceive('error')->once()->andThrow(new \RuntimeException('<info>the log</info> is down'));
+
+        $this->assertSame(1, $this->importBytes(self::H
+            ."02/06/2026,<info>NB-Q</info>,1,0,1.00\n"
+            ."02/06/2026,NB-FAIL,1,0,1.00\n"));
+
+        $out = Artisan::output();
+        $this->assertSame(0, preg_match('/[^\x20-\x7E\n]/', $out));
+        $this->assertStringContainsString('Import failed: ', $out);
+        $this->assertStringContainsString('<info>NB-Q</info>', $out);
+        $this->assertStringEndsWith("Nothing was changed.\nThe failure could not be written to the application log.\n", $out);
+        $this->assertCorrectedState();
+    }
+
     public function test_more_rows_than_one_chunk(): void
     {
         $rows = '';

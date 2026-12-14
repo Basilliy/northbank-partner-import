@@ -280,3 +280,16 @@ State checked: HEAD after `Fix F-10` (`fa6bbc9`) and the commit `Add case X16` (
 - `passesLimit()` keeps the sums in an array by day inside `parse()`; the whole file is still read in memory (I-2).
 - The log entry has no stack trace (`at` gives the place only). Limit: a bug inside the transaction is found from the class, message and place; add the trace through `printable()` only if that is not enough.
 - The lines of O-2 are built while the write lock is held. Limit: one pass over the rows; replace if a file is so large that the pass is slow beside the inserts.
+
+## Remarks of the second review and the sketch
+
+Run 4. Work list: "Attempt 6" at the top of `docs/02-plan.md`, tasks G-1 to G-6. Order as in the plan; each task one commit, the hash of a task is written into this report by the commit of the next one (a commit cannot hold its own hash). Ponytail skill: the address opened but returned only a summary, so I worked by the short form of the instruction (level `full`).
+
+### G-1. A failed write with an unwritable log: the two lines of O-4 first, the log in its own `try`: done
+
+Test: T2.10 `test_failed_write_with_an_unwritable_log_still_reports` (the trigger of T2.5; the file H + `<info>NB-Q</info>` + `NB-FAIL`; `Log::shouldReceive('error')->once()->andThrow(new \RuntimeException('<info>the log</info> is down'))`; exit 1, no byte outside 0x20 to 0x7E and line feed, `Import failed: ` and `<info>NB-Q</info>`, the output ends with `Nothing was changed.` and `The failure could not be written to the application log.`, corrected state).
+Command: `php artisan test --filter=unwritable_log`
+Red (code of the second review): `Tests: 1 failed (3 assertions)`; `RuntimeException: the log is down` at `tests/Feature/NorthbankImportTest.php:319` escapes the command (the console's block display strips the tags `<info>`; the exception text is `<info>the log</info> is down`).
+Code: in the `catch` of `handle()` the two `write` calls come first (the message already through `printable()`), then `Log::error` with the same four keys inside `try`; `catch (Throwable)` writes the third line and the method still returns 1. Nothing the log threw is printed or logged: its text may carry bytes of the file.
+Green: `php artisan test`: `Tests: 71 passed (907 assertions)`.
+Commit: see the next task.

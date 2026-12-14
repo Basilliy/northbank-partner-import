@@ -52,15 +52,21 @@ final class ImportNorthbankReport extends Command
         } catch (Throwable $e) {
             // Not report($e): its first log line is the raw message. The context goes through rule P as well,
             // so the log line is printable ASCII; no stack trace, it would carry bytes of the file.
+            // The two lines come first and the log has its own try: an unwritable log must not hide them,
+            // and nothing it throws is written (its text may carry bytes of the file).
             $message = NorthbankFile::printable($e->getMessage());
-            Log::error('northbank:import failed, nothing was changed', [
-                'file' => NorthbankFile::printable($file),
-                'exception' => $e::class,
-                'message' => $message,
-                'at' => NorthbankFile::printable($e->getFile().':'.$e->getLine()),
-            ]);
             $this->write('Import failed: '.$message);
             $this->write('Nothing was changed.');
+            try {
+                Log::error('northbank:import failed, nothing was changed', [
+                    'file' => NorthbankFile::printable($file),
+                    'exception' => $e::class,
+                    'message' => $message,
+                    'at' => NorthbankFile::printable($e->getFile().':'.$e->getLine()),
+                ]);
+            } catch (Throwable) {
+                $this->write('The failure could not be written to the application log.');
+            }
 
             return 1;
         }
