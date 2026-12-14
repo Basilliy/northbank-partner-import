@@ -15,6 +15,7 @@ touch database/database.sqlite
 php artisan migrate
 php artisan test
 ```
+`.env.example` sets `APP_DEBUG=true`; set it to `false` on any machine others can reach.
 
 ## The command
 
@@ -24,8 +25,8 @@ php artisan northbank:import {file}
 
 `{file}` is the path of one Northbank CSV file, as typed (relative to the current directory or absolute). There are no options.
 
-- Exit code 0: the file was imported. Exit code 1: the file was not imported and nothing was changed. Exit code 1 also covers a crash or a usage error, for example a missing argument.
-- All messages go to standard output.
+- Exit code 0: the file was imported. Any other exit code means that nothing was changed. Exit code 1: the file was refused or the write failed; it also covers a crash or a usage error, for example a missing argument. Exit code 255: PHP itself stopped, for example at its memory limit (a year of 146,000 rows needs more than 128M and passes with 256M).
+- All messages go to standard output. Text taken from the file or from the path is printed with every byte outside printable ASCII, and the backslash, as `\xHH`: it is never read as markup or as a terminal command.
 - Every day line shows `registrations / first deposits / commission in ZAR`, the totals of the stored rows of that day before the import, then `->`, then the totals the file wrote.
 
 Import of `fixtures/initial.csv` into an empty database:
@@ -66,15 +67,16 @@ A file is malformed, exit 1, if:
 
 - it is missing, unreadable, empty or has no data rows;
 - its header is not exactly `Report Date,Tracking ID,Sign Ups,First Depositors,Net Commission (ZAR)`;
-- a row does not have five fields, or a field has broken CSV quoting;
+- a row does not have five fields, or a field has broken CSV quoting or a line break inside quotes;
 - a date is not a real `DD/MM/YYYY` day;
 - a count is not 1 to 10 digits with a value up to 2147483647;
 - a commission is not an optional `-`, 1 to 16 digits, a point and two digits;
-- a tracking code is empty or has white space at either end;
+- a tracking code is empty, longer than 255 bytes, or begins or ends with a space or an ASCII control character;
+- on one reporting day the sign-ups or the first depositors add up to more than 2147483647, or the commissions, added without their signs, to more than 9999999999999999.99;
 - a day and code occur twice;
 - a carriage return appears outside a CRLF line ending.
 
-CRLF line endings, a byte order mark, a missing final newline, empty lines and correctly quoted fields are accepted.
+CRLF line endings, a byte order mark, a missing final newline, empty lines and correctly quoted fields without a line break inside are accepted. Text taken from the file or from its path is printed with every byte outside printable ASCII, and the backslash, as `\xHH`.
 
 ## How this was made
 
