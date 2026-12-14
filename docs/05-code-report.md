@@ -1,6 +1,6 @@
 STATUS: DONE
 
-Steps 1 to 6 and the final check are done. Not part of this run: step 7 (the sketch, written after the stage 6 review, with its link in `README.md`), and the two time cells of `README.md`, which the orchestrator fills; until then `tests/clean-clone-check.sh` ends with exit 3. Step 7 (the sketch) is left for after the stage 6 review.
+Steps 1 to 6 and the final check are done; run 3 added the fixes F-1 to F-10 after the code review (section "Fixes after the code review" below, with the final check repeated after them). Not part of this run: step 7 (the sketch, written after the stage 6 review, with its link in `README.md`), and the two time cells of `README.md`, which the orchestrator fills; until then `tests/clean-clone-check.sh` ends with exit 3. Step 7 (the sketch) is left for after the stage 6 review.
 
 ## Changed files
 
@@ -93,7 +93,7 @@ The `git diff --exit-code 516f1ad` check (item 2) passed: `routes/web.php` has C
 
 Commit: see `git log` ("Step 6: ...").
 
-## Final check
+## Final check (as after run 2; repeated after the fixes below)
 
 State checked: the tree of commit 01bb5a1 (the later report commits change only `docs/05-code-report.md`); PHP 8.3.6, SQLite, Linux.
 
@@ -219,3 +219,64 @@ Command: `bash tests/clean-clone-check.sh /home/claude/reyo-partner/app/vendor` 
 Red (the `bash -c` form with `set -o pipefail;` removed, a temporary edit, restored): exit 1, `FAIL: northbank:import fixtures/portal.csv through tee exited 0, expected 1`.
 Green (restored): exit 3 (the expected state while the time cells are open): `Tests: 69 passed (879 assertions)`, `the endpoint bodies and the sums equal the portal`, `All other checks passed.`, `NOT READY TO SUBMIT: README.md or HANDOVER.md still has 'TO BE FILLED' in it.`
 `.gitignore`: red: with a file `._probe` present, `git check-ignore -v ._probe` exits 1 and `git status --short` lists it as `??`; the line `._*` added; green: `git check-ignore -v ._probe` prints `.gitignore:25:._*	._probe`, exit 0 (the probe file removed afterwards). The scratch directory of each script run (about 8 GB with the copied `vendor/`) was deleted.
+
+### Changed files in run 3
+
+- `app/Console/Commands/ImportNorthbankReport.php`: one private `write()` with `OUTPUT_RAW` for every line; the argument and the codes through `printable()`; `Log::error` with four context keys instead of `report($e)`; the lines of O-2 built inside the transaction by `successLines()`; `replaceDays(array $days)`.
+- `app/Northbank/NorthbankFile.php`: `printable()`, `show()` (60-byte cut), the Tracking ID rule of 255 bytes, the day totals (`passesLimit()`).
+- `tests/Feature/NorthbankImportTest.php`: T2.8, T3.4 (two methods), T1.3, T1.4, T2.9, T3.5 and the cases X10 to X15 (14 new tests and cases: T2.8, T1.3, T1.4, T2.9, T3.5, the two T3.4 methods, X10 to X15 and X16; 56 to 70 tests).
+- `README.md` (90 lines), `HANDOVER.md` (86 lines), `tests/clean-clone-check.sh`, `.gitignore` (`._*`), `docs/05-code-report.md`.
+
+### Answer to the two blocking defects
+
+**Defect 1, text from the file and from the argument read as console markup or sent as control bytes: fixed (F-2, F-3, F-4).** Every output line is written raw (the formatter never reads it) and every byte of outside text goes through rule P. The inputs of the review's evidence A to D each have a test that runs the command: A and B T1.3 (`<bg=1>` stored and exit 0; the printed codes are the stored codes, `<info>NB-A</info>`, `<fg=red>NB-B`, `<error>`, `</>`, `A\x5C<fg=zzz>`); C T3.4 second part (`<fg=zzz>` in a problem text, the file name `<bg=q>...`); D T1.4 (ESC `[2K` ESC `[1A` ... shown as `\x1B[2K\x1B[1A...`, no byte outside 0x20 to 0x7E in the output). The same class in two more places is closed by T2.9: the O-4 line and `storage/logs/laravel.log`. F-5 makes "a run that stored rows exits 0, and a run that exits non-zero has changed nothing" hold also for a PHP fatal error.
+By hand on a scratch database with the final code: the evidence A file (`<bg=1>` and the other markup codes) imported with exit 0 and printed `Unassigned tracking codes: </> (2026-06-02), <bg=1> (2026-06-02), <error> (2026-06-02), <info>NB-A</info> (2026-06-02), A\x5C<fg=zzz> (2026-06-02)`; the file with `<fg=zzz>` in the amount printed both problems, exit 1; the argument `<bg=q>.csv` printed `Northbank ZA (northbank-za): <bg=q>.csv` and `Cannot read the file. Nothing was changed.`, exit 1; the evidence D code printed as `X\x1B[2K\x1B[1A\x1B[2K\x1B[G  2026-06-02  18 / 3 / 169.70 -> 18 / 3 / 169.70\x1B[8m`, and `cat -v` of the output shows no `^[`. A real failed write (a trigger on `NB-FAIL`, a code with ESC and one with C2 9B in the file): exit 1, and the one new line of `storage/logs/laravel.log` is `northbank:import failed, nothing was changed {"file":...,"exception":"Illuminate\\Database\\QueryException","message":...,"at":...}`; `grep -P '[^\x20-\x7E\n]'` finds no byte outside printable ASCII in it, and it has no stack trace.
+
+**Defect 2, a file that passes validation leaves a day that cannot be served or replaced: fixed (F-7).** The totals of one reporting day now obey the limit of a single value, so the stored rows of a partner and day sum to at most 999999999999999999 in any order. X10 is the reviewer's file (ten rows of `9999999999999999.99` on one day): exit 1, `line 3, Net Commission (ZAR): the amounts of 2026-06-02, added without their signs, exceed 9999999999999999.99`, nothing changed; X11 and X12 cover both signs, another day not counting, and the two counts; T3.5 shows that totals exactly at the limits are accepted and can be replaced. By hand with the final code the same file printed `Malformed file: 1 problem(s). Nothing was changed.` with that line, exit 1; the correct file after it imported with exit 0 and `3 / 1 / 20.00 -> 1 / 0 / 1.00` (the "before" read works). The limit is in `SPEC.md` and the README.
+
+**The reviewer's non-blocking remarks**, as the plan assigns them: 1 memory: F-5, run by hand (above); 2 more than 100 days: F-1; 3 `tee`: F-9 and F-10; 4 lock text: F-9; 5 white space at an end of a code: F-6; 6 quoting messages: behaviour left, X16 is in the plan's table but is not among the tasks F-1 to F-10 (see Departures); 7 bound on a code: F-6; 8 no authentication, `APP_DEBUG`: F-8 and F-9; 9 class diagram: for the architect; 10 `._*`: F-10.
+
+## Final check after the fixes
+
+State checked: HEAD after `Fix F-10` (`fa6bbc9`) and the commit `Add case X16` (the tree of this report's commit); PHP 8.3.6, SQLite, Linux.
+
+**All tests.** `php artisan test`: `Tests: 70 passed (893 assertions)` (3 starter tests and 67 of `NorthbankImportTest`: the 53 of run 2 and 14 new tests and cases). Also inside the clean clone, below.
+
+**Comparison with the portal.** `php artisan test --filter=test_daily_totals_match_portal`: `Tests: 1 passed (16 assertions)`. On the loaded database through HTTP, in the clean-clone check (item 9): `the endpoint bodies and the sums equal the portal` (`2026-06-02` 18 / 3 / 16970 and `2026-06-03` 4 / 0 / 0, the bodies equal byte for byte the expected ones).
+
+**Clean-clone check, with Composer.** `bash tests/clean-clone-check.sh` (no argument, a full install), exit 3 (the expected state while the time cells are open). Composer installed from the lockfile in the clone `.../Північ банк clone` (CRLF checkout): `Package operations: 111 installs, 0 updates, 0 removals`; the GitHub archive downloads failed (`Could not authenticate against github.com`) and Composer fell back to git clones (from its cache this time, so it took only a few minutes; not timed); `composer.lock installs on PHP 8.2.0 (dry run)` and `8.4.0`; `Tests: 70 passed (893 assertions)` inside the clone; the six imports with the exit codes and substrings of the plan; the new import of `portal.csv` through `tee` with `pipefail` exit 1; `the endpoint bodies and the sums equal the portal`; `All other checks passed.`; `NOT READY TO SUBMIT: README.md or HANDOVER.md still has 'TO BE FILLED' in it.` The proxy reported one refused connection, `packagist.org:443` (HTTP 403); the install did not need it. The scratch directory of the run was deleted. The run was done twice with a full install: once before case X16 (`Tests: 69 passed (879 assertions)`), once after it (70 passed); both ended as above. The exit 0 path (cells filled) was not repeated in this run; it was run in run 2 and the only change to the script since is the `tee` check, which has run to its end here.
+
+**Acceptance checks of `SPEC.md`** (feature tests that read the endpoint; each also asserts J-LEGACY):
+
+| Check | Command | Output |
+|---|---|---|
+| 1. `legacy` test and `routes/web.php` unchanged | `php artisan test --filter=PartnerSummaryTest`; `git diff --exit-code 516f1ad -- routes/web.php tests/Feature/PartnerSummaryTest.php database/migrations/2026_01_01_000000_create_partner_reports.php fixtures` | `Tests: 1 passed (2 assertions)`; diff exit 0, no output (also inside the clean-clone check) |
+| 2. First delivery | `--filter=test_first_delivery` | `1 passed (13 assertions)` |
+| 3. Correction | `--filter=test_correction` | `1 passed (10 assertions)` |
+| 4. Portal | `--filter=test_daily_totals_match_portal` | `1 passed (16 assertions)` |
+| 5. Replay | `--filter='test_replay\|test_a_replay'` | `2 passed (37 assertions)` |
+| 6. Failed import | `--filter=test_malformed_file_fails` | `1 passed (20 assertions)` |
+
+## What was not checked in run 3, and why
+
+- PHP 8.2 and 8.4: only 8.3.6 is installed; the lockfile was checked only with `composer install --dry-run` as 8.2.0 and 8.4.0. the new code uses nothing newer than 8.2 (no typed constants, no `array_find`; read, not run).
+- Style: Pint is no longer installed (removed in step 4), so the three changed PHP files were not run through it; they follow the Laravel preset by hand (spec section 9). The earlier runs of Pint (steps 1 to 3) found `fully_qualified_strict_types` and `ordered_imports` in the test file; the imports of the new code are ordered and the two classes the new test uses (`DateTimeImmutable`, `DateTimeZone`) are imported, not written fully qualified.
+- The effect of the old bytes on a real terminal and the overlap failures (`cannot rollback - no transaction is active`, `database is locked`): not run; the handover names them.
+- The memory figures (128M fails, 256M passes) were seen on this machine only, for the one generated file of 146,000 rows; other files need other amounts.
+- The exit 0 path of the clean-clone check, the clean-clone check on Windows, other databases and operating systems: as before.
+- `composer audit` and advisories: not run (as in the review).
+
+## Departures from the plan in run 3
+
+- T3.4 is two test methods (F-2 and F-3) instead of one: the part with `<fg=zzz>` and the argument cannot go green before the command writes raw (F-3), and a task must end green. The rows are the plan's; the first method has 3 problems (no `<fg=zzz>` row), the second has the `<fg=zzz>` row and the `1.0` row (2 problems) and the argument.
+- F-4: the red named by the plan for T2.9 (`Invalid "1" color` thrown inside the `catch`) no longer arises after F-3; the byte check of the output was the first failure. F-7: the red of X10 differs (see F-7). Both are recorded where they occurred.
+- F-10: the check uses `bash -c '...'` instead of a subshell, so that the script's own `pipefail` is not inherited (see F-10).
+- X16 (a line break inside quotes) is in the plan's table of T3.2 but belongs to no task F-1 to F-10. I added it as a case of the data provider in its own commit after F-10 (`Add case X16`): green at once, as the plan says (it pins what `SPEC.md` now names); it was not broken to see it fail.
+- `.gitattributes` still lists the three deleted paths as `export-ignore` (not in the plan, as in run 2). Contradictions between documents found in run 3 that changed the code: none.
+
+## Simplifications in run 3
+
+- `printable()` and `show()` work byte by byte on the bytes of the file; a multi-byte character is shown as several `\xHH`. Limit: a reader who wants to see letters of a non-Latin code must read the hex; replace if partners send such codes.
+- `passesLimit()` keeps the sums in an array by day inside `parse()`; the whole file is still read in memory (I-2).
+- The log entry has no stack trace (`at` gives the place only). Limit: a bug inside the transaction is found from the class, message and place; add the trace through `printable()` only if that is not enough.
+- The lines of O-2 are built while the write lock is held. Limit: one pass over the rows; replace if a file is so large that the pass is slow beside the inserts.

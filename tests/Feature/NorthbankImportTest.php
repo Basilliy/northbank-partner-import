@@ -548,6 +548,7 @@ class NorthbankImportTest extends TestCase
             'M29 unclosed quote' => [$h.$row(amount: '"1.00'), ['line 2: broken quoting']],
             'M30 text after a closing quote' => [$h.$row(amount: '"1.0"0'), ['line 2: broken quoting']],
             'M31 quote inside a code' => [$h.$row(code: 'N"B-A'), ['line 2: broken quoting']],
+            'X16 line break inside quotes' => [$h."02/06/2026,\"NB\nA\",1,0,1.00\n", ['Malformed file: 2 problem(s)', 'line 2: broken quoting', 'line 3: broken quoting']],
             'X8 unclosed quote in the header' => ['"'.$h.$b, ['Malformed file: 1 problem(s)', 'line 1: broken quoting']],
             'M32 CR CR LF' => [str_replace("\n", "\r\r\n", self::R), ['Malformed file: 1 problem(s)', 'line 1: carriage return outside a CRLF line ending']],
             'M34 CR line ends' => [str_replace("\n", "\r", self::R), ['Malformed file: 1 problem(s)', 'line 1: carriage return outside a CRLF line ending']],
