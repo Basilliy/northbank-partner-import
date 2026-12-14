@@ -1,6 +1,6 @@
 # 03. Technology: Northbank ZA in Partners Summary
 
-Stage 3, round 1. **Status: proposal, not yet agreed by the candidate.** The argument is in `docs/03-tech-debate.md`.
+Stage 3, round 1. **Status: agreed by the candidate on 14.12 at 15:57 (Kyiv time), without objections, as proposed; Differences 2 and the handling of Pint (section 9) included.** The record is in `docs/03-tech-debate.md`, entry 2.
 
 Sources: `docs/00-task.md` (R-n), `docs/01-analysis.md` (F, A, D, I, V, L, P; a bare number is a section of it), `docs/01-grilling.md`, `docs/02-decisions.md`, `SPEC.md`, `docs/02-plan.md` (as changed at 15:45: "the plan", T-n are its tests). "(run pN)" is a probe I ran under `/tmp/reyo-architect` on PHP 8.3.6, Laravel 12.77.0, SQLite 3.45.1; the list and the outputs are in the section "Evidence". Nothing in the repository was changed except this file and the debate log.
 
@@ -198,7 +198,7 @@ Forbidden:
 ## Differences
 
 1. **The plan's "Open for stage 3" says another transaction mode "would make it wait".** On PHP 8.2 and 8.3 the `transaction_mode` setting is ignored: Laravel uses it only from PHP 8.4 (`SQLiteConnection.php:28-38`); with `IMMEDIATE` on 8.3 the second run failed exactly as with the default (run p4). Waiting on every version is possible only with the retry of section 5 (run p5). My decision does not depend on this; the plan's handover text stands.
-2. **A broken quote passes the reading rules of plan step 3.** `str_getcsv` returns the amount `1.00` for `...,"1.00` (unterminated) and for `...,"1.0"0`, and keeps `N"B-A` as a code (run p8); all three then pass the field rules. Proposal: the whole-line check of section 1, problem text `line <n>: broken quoting` (then no field of that line is checked), and these three lines as cases of T3.2. Well-formed quoting (X7, M17, a doubled `""`) passes the check (run p8). This adds one case row to the plan's test table; it needs the candidate's agreement.
+2. **A broken quote passes the reading rules of plan step 3.** `str_getcsv` returns the amount `1.00` for `...,"1.00` (unterminated) and for `...,"1.0"0`, and keeps `N"B-A` as a code (run p8); all three then pass the field rules. Proposal: the whole-line check of section 1, problem text `line <n>: broken quoting` (then no field of that line is checked), and these three lines as cases of T3.2. Well-formed quoting (X7, M17, a doubled `""`) passes the check (run p8). Agreed with the proposal (15:57). For the coder, three more cases of T3.2, numbered Q1..Q3 so that they do not collide with the plan's X1..X7: the file H + one line, `02/06/2026,NB-A,1,0,"1.00` (Q1), `02/06/2026,NB-A,1,0,"1.0"0` (Q2), `02/06/2026,N"B-A,1,0,1.00` (Q3); each after both deliveries, exit 1, substring `line 2: broken quoting`, `2026-06-02` = J-02-CORRECTED, `2026-06-03` = J-03, delivery ids unchanged; in step 5 the same with `--override` (T5.3). The plan's file is not changed: this section is the source of these three cases.
 3. **A day's sum is not bounded.** V-7 bounds each amount at 16 digits before the point, but SQLite's `SUM` fails with `integer overflow` above `PHP_INT_MAX` (run p3), so about ten maximal amounts on one day would make the endpoint fail, and a PHP sum would silently become a float (run p1). Real commissions are many orders of magnitude below that. I propose no change; it is recorded as a limit.
 
 ## Evidence

@@ -1,0 +1,20 @@
+# 03. Architecture debate log
+
+Stage 3, round 2. The architect proposes, the candidate criticises, the architect answers. Objections are recorded word for word as the orchestrator passes them. Entries are only added, never rewritten.
+
+## Entry 1. Opening proposal (architect, 14.12)
+
+Full text: `docs/03-architecture.md`. In short:
+
+1. Three classes, as in the agreed folder layout. `NorthbankFile`: bytes in, rows by day or a list of problems out; no file system, no database. `DeliveryLog`: the two log tables, the fingerprint, the state of each day, the write of a delivery. `ImportNorthbankReport`: reads the file, runs the one transaction, replaces whole days in `partner_reports`, prints, returns 0, 1 or 2.
+2. Order inside the command: validate before any database access; inside the transaction, judge every day and read the "before" totals before any write; refuse there; otherwise replace the days, and record a delivery unless every day is unchanged; print only after the commit.
+3. The only exception the command catches is a failure inside the transaction: rollback, `report()` to the application log, O-6, exit 1.
+4. The state of a delivery after it is recorded is derived by query (latest for all, some or none of its days); the log has no status column and is never updated.
+5. ADRs for what is hard to change: the log in the same database and transaction; the fingerprint formula frozen; order by delivery id; no link from `partner_reports` to deliveries; the command contract. No RFC, nothing disputed yet.
+6. Ten Mermaid diagrams (component, class, four sequences, two state, activity, ERD), all rendered with `mmdc`.
+
+Alternatives rejected: one class for everything; a service layer with repositories and result classes; a general partner framework; the log in JSON or storing figures; `DeliveryLog` also writing `partner_reports`.
+
+Weakest points: the command is the largest class (150 to 200 lines); arrays with documented shapes instead of value classes; a year-long file is one transaction.
+
+Status: waiting for the candidate's criticism.

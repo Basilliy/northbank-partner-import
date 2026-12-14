@@ -20,3 +20,13 @@ Full text: `docs/03-tech-spec.md`. In short:
 Differences raised with the plan: the transaction mode setting has no effect before PHP 8.4; a broken quote passes the plan's reading rules (proposal: a whole-line quoting check); a day's sum is not bounded (recorded, no change).
 
 Status: waiting for the candidate's criticism.
+
+## Entry 2. Closing of round 1 (14.12, 15:57, Kyiv time)
+
+**The candidate's answer, word for word, as passed by the orchestrator:** «хороший стек, мне нравиться»
+
+**Argument.** None. No objection was raised, so there was nothing to accept or reject.
+
+**The two points the orchestrator put to the candidate by name.** The orchestrator asked separately about (1) the whole-line quoting check with three new test cases (difference 2 of the spec) and (2) the removal of Pint as planned, with Pint run only on explicit paths before that (section 9 of the spec). The candidate did not answer either point separately. The orchestrator took the answer as agreement to the proposal as written, both points included, and told the candidate so. I record it as the orchestrator stated it: these two points are agreed by that reading of a general answer, not by an explicit answer of the candidate.
+
+**Outcome.** Round 1 is closed. `docs/03-tech-spec.md` is marked agreed with the date and time; the only change of content is that difference 2 now names the three test cases (Q1..Q3) for the coder. No decision changed.
